@@ -1,0 +1,79 @@
+# ==========================================
+#  Secretos y configuración local
+# ==========================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+secrets.*
+credentials*.json
+local_settings.py
+
+# ==========================================
+#  Python
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+ENV/
+
+# Django / Flask
+*.log
+db.sqlite3
+db.sqlite3-journal
+instance/
+media/
+staticfiles/
+
+# ==========================================
+#  Node.js / React
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnp
+.pnp.js
+coverage/
+
+# ==========================================
+#  YOLO / Ultralytics (resultados generados)
+# ==========================================
+runs/
+# Los pesos yolov8n.pt (~6,5 MB) se versionan porque los Dockerfile los copian.
+# Si añades modelos grandes, ignóralos aquí (p. ej. *.pt) o usa Git LFS.
+
+# ==========================================
+#  Docker
+# ==========================================
+docker-compose.override.yml
+
+# ==========================================
+#  IDEs y sistema operativo
+# ==========================================
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
