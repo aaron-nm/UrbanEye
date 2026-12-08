@@ -1,8 +1,0 @@
-{
-  "scripts": {
-    "dev": "nodemon mongodb/mongodb.js"
-  },
-  "dependencies": {
-    "mongodb": "^6.13.0"
-  }
-}

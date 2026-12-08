@@ -1,0 +1,22 @@
+{
+  "name": "urbaneye",
+  "version": "1.0.0",
+  "description": "UrbanEye: detección de personas y vehículos con YOLOv8 en cámaras públicas en directo, ejecutada en el navegador.",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check-cameras": "node scripts/check-cameras.mjs"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.4",
+    "leaflet": "^1.9.4",
+    "onnxruntime-web": "^1.31.1"
+  }
+}

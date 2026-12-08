@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="UrbanEye: detección de personas y vehículos con YOLOv8 en cámaras públicas en directo, ejecutada en tu navegador." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁</text></svg>" />
+    <title>UrbanEye</title>
+  </head>
+  <body>
+    <header class="barra">
+      <div class="marca">
+        <span class="logo" aria-hidden="true">👁</span>
+        <h1>UrbanEye</h1>
+        <span class="lema">YOLOv8 en tu navegador sobre cámaras públicas en directo</span>
+      </div>
+      <nav class="controles">
+        <div class="selector-modo" role="radiogroup" aria-label="Modo de detección">
+          <button type="button" data-modo="personas" role="radio">🚶 Personas</button>
+          <button type="button" data-modo="vehiculos" role="radio">🚗 Vehículos</button>
+        </div>
+        <button type="button" id="abrir-registro" class="boton-secundario">📊 Registro</button>
+      </nav>
+    </header>
+
+    <main class="contenedor">
+      <div id="mapa" aria-label="Mapa de cámaras"></div>
+
+      <section id="panel" aria-live="polite">
+        <div id="visor">
+          <video id="video" muted playsinline hidden></video>
+          <canvas id="lienzo" hidden></canvas>
+
+          <div id="contador" hidden></div>
+          <div id="estado" class="insignia" hidden></div>
+          <div id="aviso-respaldo" hidden>⚠ Cámara inalcanzable — usando vídeo de respaldo</div>
+          <div id="info-camara" hidden></div>
+
+          <div id="mensaje-inicial">
+            <p>Selecciona una cámara en el mapa para analizarla en vivo</p>
+            <small>La detección se ejecuta en tu dispositivo: ninguna imagen sale de tu navegador.</small>
+          </div>
+        </div>
+        <footer id="pie">
+          <span id="estado-modelo">Cargando modelo…</span>
+          <span id="rendimiento"></span>
+        </footer>
+      </section>
+    </main>
+
+    <dialog id="registro">
+      <form method="dialog" class="registro-cabecera">
+        <h2>Registro de detecciones</h2>
+        <button class="cerrar" aria-label="Cerrar">✕</button>
+      </form>
+      <p class="nota">
+        Guardado solo en este navegador (IndexedDB), agrupado por minuto y durante 7 días.
+        Los datos tomados del vídeo de respaldo aparecen marcados como <em>respaldo</em>.
+      </p>
+      <div class="registro-filtros">
+        <label>Cámara <select id="filtro-camara"></select></label>
+        <span id="resumen-registro"></span>
+      </div>
+      <canvas id="grafica" width="760" height="220"></canvas>
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
+            <tr><th>Hora (local)</th><th>Cámara</th><th>Modo</th><th>Fuente</th><th>Media</th><th>Máx.</th><th>Detalle</th></tr>
+          </thead>
+          <tbody id="tabla-registro"></tbody>
+        </table>
+      </div>
+      <div class="registro-acciones">
+        <button type="button" id="exportar-csv">⬇ Exportar CSV</button>
+        <button type="button" id="borrar-registro" class="peligro">🗑 Borrar registro</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
