@@ -1,78 +1,55 @@
 # UrbanEye 👁
 
-**Detección de personas y vehículos con YOLOv8 sobre cámaras públicas en directo, ejecutada por completo en el navegador.**
+**Real-time people and vehicle detection with YOLOv8 on live public cameras, running entirely in the browser.**
 
-🔗 Demo: https://aaron-nm.github.io/urbaneye/
+<!-- Add a screenshot or GIF of the app here: ![UrbanEye](docs/demo.gif) -->
 
-<!-- Añade aquí una captura o GIF de la app: ![UrbanEye](docs/demo.gif) -->
+Pick a camera on the map and UrbanEye analyses its video in real time: it draws the detections, counts people or vehicles (cars, buses, trucks, motorcycles and bicycles) and keeps a history log. There is no backend: the model is downloaded once and inference runs on your device, so no image ever leaves your browser.
 
-Elige una cámara en el mapa y UrbanEye analiza su vídeo en tiempo real: dibuja las detecciones, cuenta personas o vehículos (coches, autobuses, camiones, motos y bicis) y guarda un registro histórico. No hay servidor: el modelo se descarga una vez y la inferencia se hace en tu dispositivo, así que ninguna imagen sale de tu navegador.
+## Features
 
-## Características
+- **Leaflet map** with real cameras in Honolulu (Waikiki and downtown intersections) and Los Angeles freeways, placed at the coordinates published by each agency. Each marker's colour shows the last measured occupancy.
+- **Two modes**, each with its own model:
+  - **People** with `yolov8s`, more accurate on small, distant pedestrians.
+  - **Vehicles** with `yolov8n`, lighter, with a count per vehicle type.
+- **In-browser inference** with [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/): WebGPU when available, WebAssembly otherwise, inside a Web Worker so the UI never blocks.
+- **Unreachable cameras are handled**: a notice appears in the corner and the live stream is retried every minute. Support for analysing a local fallback clip meanwhile is built in; the clips will be added soon.
+- **IndexedDB log**: per-minute averages and peaks for each camera over 7 days, with a chart, a table and CSV export. The data stays in your browser.
 
-- **Mapa Leaflet** con cámaras reales de Honolulu (cruces de Waikiki y el centro) y autopistas de Los Ángeles, situadas con las coordenadas que publica cada organismo. El color de cada marcador indica la última ocupación medida.
-- **Dos modos**, cada uno con su modelo:
-  - **Personas** con `yolov8s`, más preciso con gente pequeña y lejana.
-  - **Vehículos** con `yolov8n`, más ligero, con conteo por tipo.
-- **Inferencia en el navegador** con [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/): usa WebGPU si está disponible y WebAssembly si no, dentro de un Web Worker para no bloquear la interfaz.
-- **Vídeo de respaldo**: si una cámara no responde, se analiza un clip local, aparece un aviso en la esquina y se reintenta el directo cada minuto.
-- **Registro en IndexedDB**: medias y máximos por minuto y cámara durante 7 días, con gráfica, tabla y exportación a CSV. Los datos se quedan en tu navegador.
-
-## Cómo funciona
+## How it works
 
 ```
-Cámara HLS (HTTPS + CORS) ─► hls.js ─► <video> ─► createImageBitmap
+HLS camera (HTTPS + CORS) ─► hls.js ─► <video> ─► createImageBitmap
                                                        │
-                     Web Worker: letterbox 640×640 ─► YOLOv8 (ONNX Runtime Web)
+                    Web Worker: 640×640 letterbox ─► YOLOv8 (ONNX Runtime Web)
                                                        │
-                          decodificar [1,84,8400] + NMS ─► cajas
+                           decode [1,84,8400] + NMS ─► boxes
                                                        │
-            <canvas> con detecciones · contador · color del mapa · IndexedDB
+                <canvas> with detections · counter · map colour · IndexedDB
 ```
 
-El navegador solo puede leer los fotogramas de una cámara de otro dominio si se sirve por **HTTPS** y envía la cabecera **`Access-Control-Allow-Origin`**. La mayoría de cámaras IP públicas no cumplen ninguna de las dos cosas, así que las de UrbanEye se han elegido entre las que sí lo hacen. `npm run check-cameras` comprueba que siguen en directo y cumplen esos requisitos.
+A browser can only read the frames of a camera hosted on another domain if it is served over **HTTPS** and sends an **`Access-Control-Allow-Origin`** header. Most public IP cameras meet neither requirement, so UrbanEye's cameras were chosen among those that do. `npm run check-cameras` verifies that they are still live and still meet both.
 
-El pre y post-procesado (letterbox, decodificación de la salida y NMS) reproduce el de Ultralytics. Se ha comprobado que, sobre la misma imagen, devuelve las mismas cajas, clases y puntuaciones que `ultralytics` en Python.
+Pre- and post-processing (letterbox, output decoding and NMS) reproduce Ultralytics' pipeline. On the same image, they return the same boxes, classes and scores as `ultralytics` in Python.
 
-## Ejecutar en local
-
-Requisitos: Node.js 20 o superior.
+## Run locally
 
 ```bash
 npm install
-npm run dev            # http://localhost:5173
-npm run check-cameras  # comprueba que las cámaras responden y envían CORS
-npm run build          # genera dist/ con la ruta base /urbaneye/
-npm run preview        # sirve dist/ en http://localhost:4173/urbaneye/
+npm run dev   # http://localhost:5173
 ```
 
-Para forzar WebAssembly en lugar de WebGPU, añade `?wasm` a la URL.
+## Limitations
 
-### Vídeos de respaldo
+- The cameras are in the US: during the European daytime it is night there, with far fewer people and vehicles to detect.
+- Public cameras go down or change without notice.
+- On browsers or devices without WebGPU, inference falls back to WebAssembly. There, `yolov8s` takes about 1 s per frame: the video stays smooth, but the boxes update more slowly.
+- WebAssembly runs on a single thread, because multi-threading requires cross-origin isolation headers (COOP/COEP) that GitHub Pages cannot set.
 
-Coloca dos clips cortos en `public/fallback/`: `personas.mp4` y `vehiculos.mp4`. Lo ideal es H.264, unos 720p y menos de 10 MB. Si falta un clip y la cámara cae, la app muestra «sin señal».
+## Project history
 
-### Regenerar los modelos
+UrbanEye started as part of an older, larger project of mine: a Docker setup with two Django task apps (PostgreSQL and MongoDB), a Flask chat with Socket.IO and two Flask + YOLOv8 detectors that processed the cameras on the server. I have since rebuilt the detection part as a standalone web app that runs entirely in the browser. The original version is preserved in the [`original-docker`](../../tree/original-docker) tag.
 
-Los `.onnx` de `public/models/` se exportaron con Ultralytics:
+## License
 
-```bash
-pip install ultralytics onnx onnxslim
-yolo export model=yolov8n.pt format=onnx imgsz=640 opset=12 simplify=True
-yolo export model=yolov8s.pt format=onnx imgsz=640 opset=12 simplify=True
-```
-
-## Limitaciones
-
-- Las cámaras están en EE. UU. Cuando en Europa es de día, allí es de noche, y hay muchos menos peatones y vehículos que detectar.
-- Las cámaras públicas caen o cambian sin aviso. Por eso existen el vídeo de respaldo y `npm run check-cameras`.
-- Sin WebGPU, yolov8s tarda alrededor de 1 s por fotograma: el vídeo se ve fluido, pero las cajas se actualizan más despacio.
-- GitHub Pages no permite las cabeceras COOP/COEP, así que WebAssembly va en un solo hilo.
-
-## Historia del proyecto
-
-UrbanEye nació como parte de un proyecto mayor en Docker: dos apps Django de gestión de tareas (PostgreSQL y MongoDB), un chat Flask con Socket.IO y dos detectores Flask + YOLOv8 que procesaban las cámaras en el servidor. Esa versión se conserva en la etiqueta [`original-docker`](../../tree/original-docker). Esta versión lleva la detección al navegador para poder publicarla gratis como página estática.
-
-## Licencia
-
-[AGPL-3.0](LICENSE), la misma licencia que [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), cuyos modelos se usan aquí. Las imágenes de las cámaras pertenecen a sus organismos: City & County of Honolulu y Caltrans.
+[AGPL-3.0](LICENSE), the same license as [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), whose models are used here. Camera footage belongs to its respective agencies: City & County of Honolulu and Caltrans.
