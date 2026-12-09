@@ -121,6 +121,7 @@ function seleccionarCamara(cam) {
   refrescarIcono(cam.id);
 
   $('mensaje-inicial').hidden = true;
+  limpiarLienzo();
   lienzo.hidden = false;
   $('contador').hidden = false;
   $('info-camara').hidden = false;
@@ -136,8 +137,27 @@ function cerrarCamara() {
   estado.fuente = null;
   if (anterior) refrescarIcono(anterior.id);
   for (const id of ['contador', 'estado', 'aviso-respaldo', 'info-camara']) $(id).hidden = true;
+  mostrarCarga(null);
   lienzo.hidden = true;
   $('mensaje-inicial').hidden = false;
+}
+
+// Borra la imagen de la cámara anterior para que no parezca que sigue en pantalla.
+// Mantiene el tamaño del lienzo (16:9 si aún no se ha visto ninguna) para que el panel no salte.
+function limpiarLienzo() {
+  if (lienzo.width === 300 && lienzo.height === 150) {
+    lienzo.width = 1280;
+    lienzo.height = 720;
+  }
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+}
+
+// Rueda de carga en el centro del visor; con `texto` null se oculta.
+function mostrarCarga(texto) {
+  $('cargando').hidden = texto === null;
+  $('visor').classList.toggle('atenuado', texto !== null);
+  if (texto !== null) $('cargando-texto').textContent = texto;
 }
 
 function actualizarInfoCamara() {
@@ -152,7 +172,8 @@ function alCambiarEstadoStream(e) {
   const insignia = $('estado');
   insignia.hidden = false;
   insignia.className = `insignia ${e}`;
-  insignia.textContent = { cargando: 'Conectando…', directo: '● EN DIRECTO', respaldo: 'RESPALDO', 'sin-senal': 'SIN SEÑAL' }[e];
+  insignia.textContent = { cargando: 'Conectando…', directo: '● EN DIRECTO', reconectando: 'Reconectando…', respaldo: 'RESPALDO', 'sin-senal': 'SIN SEÑAL' }[e];
+  mostrarCarga({ cargando: 'Conectando con la cámara…', reconectando: 'Señal perdida · reconectando…', 'sin-senal': 'Sin señal · reintentando…' }[e] ?? null);
   $('aviso-respaldo').hidden = e !== 'respaldo';
   if (e === 'sin-senal') {
     $('aviso-respaldo').hidden = false;

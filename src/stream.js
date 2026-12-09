@@ -2,13 +2,14 @@
 // clip local de respaldo y reintenta el directo cada minuto.
 import Hls from 'hls.js';
 
+const TIEMPO_CONGELADO_MS = 2_500; // sin fotogramas nuevos → "reconectando"
 const TIEMPO_SIN_IMAGEN_MS = 10_000; // sin fotogramas nuevos → se da por caída
 const REINTENTO_MS = 60_000;
 
 export class Stream {
   /**
    * @param {HTMLVideoElement} video
-   * @param {(estado: 'cargando'|'directo'|'respaldo'|'sin-senal') => void} alCambiarEstado
+   * @param {(estado: 'cargando'|'directo'|'reconectando'|'respaldo'|'sin-senal') => void} alCambiarEstado
    */
   constructor(video, alCambiarEstado) {
     this.video = video;
@@ -98,7 +99,8 @@ export class Stream {
     this._vigilar(gen, () => fallo('sin imagen durante 10 s'));
   }
 
-  // Comprueba que el vídeo avanza; si se congela, se considera caído.
+  // Comprueba que el vídeo avanza. Si se congela un momento, pasa a
+  // "reconectando"; si sigue sin imagen, se considera caído.
   _vigilar(gen, alCongelarse) {
     clearInterval(this.vigilante);
     this.ultimoTiempo = -1;
@@ -106,14 +108,17 @@ export class Stream {
     this.vigilante = setInterval(() => {
       if (gen !== this.generacion) return;
       const t = this.video.currentTime;
+      const parado = performance.now() - this.ultimoAvance;
       if (t !== this.ultimoTiempo) {
         this.ultimoTiempo = t;
         this.ultimoAvance = performance.now();
-        if (this.estado === 'cargando' && t > 0) this._cambiar('directo');
-      } else if (performance.now() - this.ultimoAvance > TIEMPO_SIN_IMAGEN_MS) {
+        if ((this.estado === 'cargando' || this.estado === 'reconectando') && t > 0) this._cambiar('directo');
+      } else if (parado > TIEMPO_SIN_IMAGEN_MS) {
         alCongelarse();
+      } else if (parado > TIEMPO_CONGELADO_MS && this.estado === 'directo') {
+        this._cambiar('reconectando');
       }
-    }, 1000);
+    }, 500);
   }
 
   _usarRespaldo() {
