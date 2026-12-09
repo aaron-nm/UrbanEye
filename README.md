@@ -8,7 +8,8 @@ Pick a camera on the map and UrbanEye analyses its video in real time: it draws 
 
 ## Features
 
-- **Leaflet map** with real cameras in Honolulu (Waikiki and downtown intersections) and Los Angeles freeways, placed at the coordinates published by each agency. Each marker's colour shows the last measured occupancy.
+- **Leaflet map** with official traffic cameras in Delaware, Honolulu and California, placed at the coordinates published by each agency. Most stream in 1080p. Each marker's colour shows the last measured occupancy.
+- **Cameras chosen per mode**: people mode uses walkable streets (town centres, a university campus, Waikiki and Chinatown), while vehicle mode adds avenues and freeways.
 - **Two modes**, each with its own model:
   - **People** with `yolov8s`, more accurate on small, distant pedestrians.
   - **Vehicles** with `yolov8n`, lighter, with a count per vehicle type.
@@ -52,4 +53,4 @@ UrbanEye started as part of an older, larger project of mine: a Docker setup wit
 
 ## License
 
-[AGPL-3.0](LICENSE), the same license as [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), whose models are used here. Camera footage belongs to its respective agencies: City & County of Honolulu and Caltrans.
+[AGPL-3.0](LICENSE), the same license as [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), whose models are used here. Camera footage belongs to its respective agencies: Delaware Department of Transportation (DelDOT), City & County of Honolulu, Hawaii Department of Transportation and Caltrans.

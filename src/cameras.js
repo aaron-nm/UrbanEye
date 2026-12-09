@@ -2,36 +2,53 @@
 // `Access-Control-Allow-Origin: *`, requisito para que el navegador pueda
 // leer sus fotogramas y pasárselos a YOLO. Compruébalas con `npm run check-cameras`.
 //
-// Fuentes:
-//  - Honolulu (City & County of Honolulu, cámaras de tráfico de cruces urbanos).
-//  - Los Ángeles (Caltrans District 7, cámaras de autopista).
+// Fuentes (cámaras de tráfico oficiales):
+//  - Delaware: DelDOT (Delaware Department of Transportation).
+//  - Honolulu: City & County of Honolulu y Hawaii DOT.
+//  - California: Caltrans (distritos 4, 6, 11 y 12).
 // Coordenadas: las publicadas por cada organismo (vía OpenTrafficCamMap y la API CCTV de Caltrans).
+// Se eligieron por nitidez (la mayoría 1080p y más de 1 Mbps) y, en el modo
+// Personas, por estar en calles con tránsito peatonal y no en carreteras.
 
+const deldot = (id) => `https://video.deldot.gov/live/${id}.stream/playlist.m3u8`;
 const honolulu = (path) => `https://cdn3.wowza.com/5/${path}/playlist.m3u8`;
-const caltrans = (id) => `https://wzmedia.dot.ca.gov/D7/CCTV-${id}.stream/playlist.m3u8`;
+const caltrans = (path) => `https://wzmedia.dot.ca.gov/${path}.stream/playlist.m3u8`;
+
+const DE = 'America/New_York';
+const HI = 'Pacific/Honolulu';
+const CA = 'America/Los_Angeles';
+const P = ['personas'];
+const V = ['vehiculos'];
+const PV = ['personas', 'vehiculos'];
 
 export const CAMARAS = [
-  // --- Waikiki y centro de Honolulu: cruces con mucho tránsito peatonal ---
-  { id: 'hnl-kalakaua-kuhio', nombre: 'Kalakaua Ave y Kuhio Ave', ciudad: 'Waikiki, Honolulu', coords: [21.28382, -157.831879], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0079_Kalakaua_and_Kuhio.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-kalakaua-alamoana', nombre: 'Kalakaua Ave y Ala Moana Blvd', ciudad: 'Waikiki, Honolulu', coords: [21.285675, -157.83316], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0219_Kalakaua_and_Ala_Moana.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-kalakaua-beachwalk', nombre: 'Kalakaua Ave y Beachwalk', ciudad: 'Waikiki, Honolulu', coords: [21.2814064, -157.830551], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0222_Kalakaua_and_Beachwalk.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-kalakaua-kaiulani', nombre: 'Kalakaua Ave y Kaiulani Ave', ciudad: 'Waikiki, Honolulu', coords: [21.2764988, -157.8261], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0077_Kalakaua_and_Kaiulani.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-kalakaua-kapahulu', nombre: 'Kalakaua Ave y Kapahulu Ave', ciudad: 'Waikiki, Honolulu', coords: [21.27154, -157.822723], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0078_Kalakaua_and_Kapahulu.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-kuhio-seaside', nombre: 'Kuhio Ave y Seaside Ave', ciudad: 'Waikiki, Honolulu', coords: [21.2802525, -157.827057], url: honolulu('WTN5aDFuVUlKU1cv/W3CCHNL/TL-0338_Kuhio_and_Seaside.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-king-maunakea', nombre: 'King St y Maunakea St', ciudad: 'Chinatown, Honolulu', coords: [21.31182, -157.8636], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0112_King_and_Maunakea.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-alakea-hotel', nombre: 'Alakea St y Hotel St', ciudad: 'Downtown, Honolulu', coords: [21.3087864, -157.859619], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0193_Alakea_and_Hotel.stream'), modos: ['personas', 'vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
+  // --- Calles con peatones (centros urbanos y campus) ---
+  { id: 'de-newark-main-green', nombre: 'E Main St en The Green', ciudad: 'Newark, Delaware', coords: [39.68309, -75.75237], url: deldot('NCAM183'), modos: PV, zonaHoraria: DE },
+  { id: 'de-newark-main-pomeroy', nombre: 'E Main St y Pomeroy Trail', ciudad: 'Newark, Delaware', coords: [39.68374, -75.74431], url: deldot('NCAM185'), modos: PV, zonaHoraria: DE },
+  { id: 'de-newark-college', nombre: 'S College Ave (campus)', ciudad: 'Newark, Delaware', coords: [39.68301, -75.75366], url: deldot('NCAM070'), modos: P, zonaHoraria: DE },
+  { id: 'de-wilmington-2nd-king', nombre: '2nd St y King St', ciudad: 'Wilmington, Delaware', coords: [39.73837, -75.55152], url: deldot('NCAM201'), modos: P, zonaHoraria: DE },
+  { id: 'de-lewes-savannah-front', nombre: 'Savannah Rd y Front St', ciudad: 'Lewes, Delaware', coords: [38.77537, -75.13807], url: deldot('SCAM247'), modos: PV, zonaHoraria: DE },
+  { id: 'hnl-king-south', nombre: 'King St y South St', ciudad: 'Downtown, Honolulu', coords: [21.30354, -157.85454], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0114_King_and_Kapiolani_and_South.stream'), modos: PV, zonaHoraria: HI },
+  { id: 'hnl-king-maunakea', nombre: 'King St y Maunakea St', ciudad: 'Chinatown, Honolulu', coords: [21.31182, -157.8636], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0112_King_and_Maunakea.stream'), modos: P, zonaHoraria: HI },
+  { id: 'hnl-saratoga-kalia', nombre: 'Saratoga Rd y Kalia Rd', ciudad: 'Waikiki, Honolulu', coords: [21.27915, -157.8327], url: honolulu('WTN5aDFuVUlKU1cv/W3CCHNL/TL-0157_Saratoga_and_Kalia.stream'), modos: P, zonaHoraria: HI },
+  { id: 'hnl-kuhio-kapahulu', nombre: 'Kuhio Ave y Kapahulu Ave', ciudad: 'Waikiki, Honolulu', coords: [21.27198, -157.81985], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0202_Kuhio_and_Kapahulu.stream'), modos: P, zonaHoraria: HI },
 
-  // --- Avenidas de Honolulu con mucho tráfico ---
-  { id: 'hnl-nimitz-bishop', nombre: 'Nimitz Hwy y Bishop St', ciudad: 'Honolulu', coords: [21.3070889, -157.863617], url: honolulu('WTN5aDFuVUlKU1cv/W3CCHNL/TL-0358_Nimitz_and_Bishop_WB.stream'), modos: ['vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
-  { id: 'hnl-alamoana-piikoi', nombre: 'Ala Moana Blvd y Piikoi St', ciudad: 'Honolulu', coords: [21.29094, -157.8478], url: honolulu('SXBEWXZIK3ZOTG5U/W1CCHNL_A/TL-0005_Ala_Moana_and_Piikoi.stream'), modos: ['vehiculos'], zonaHoraria: 'Pacific/Honolulu' },
+  // --- Avenidas y cruces con tráfico variado ---
+  { id: 'de-dover-us13-division', nombre: 'US 13 y Division St', ciudad: 'Dover, Delaware', coords: [39.16334, -75.51559], url: deldot('KCAM030'), modos: V, zonaHoraria: DE },
+  { id: 'de-dover-us13-connector', nombre: 'US 13 en West Dover Connector', ciudad: 'Dover, Delaware', coords: [39.12464, -75.53234], url: deldot('KCAM003'), modos: V, zonaHoraria: DE },
+  { id: 'de-rehoboth-coastal', nombre: 'Coastal Hwy y Holland Glade Rd', ciudad: 'Rehoboth Beach, Delaware', coords: [38.71663, -75.11073], url: deldot('SCAM243'), modos: V, zonaHoraria: DE },
+  { id: 'hnl-nimitz-alakea', nombre: 'Nimitz Hwy y Alakea St', ciudad: 'Downtown, Honolulu', coords: [21.30622, -157.86307], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0131_Nimitz_and_Alakea.stream'), modos: V, zonaHoraria: HI },
+  { id: 'hnl-nimitz-pacific', nombre: 'Nimitz Hwy y Pacific St', ciudad: 'Iwilei, Honolulu', coords: [21.31304, -157.87062], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0137_Nimitz_and_Pacific_EB.stream'), modos: V, zonaHoraria: HI },
+  { id: 'hnl-moanalua-kaonohi', nombre: 'Moanalua Rd y Kaonohi St', ciudad: 'Aiea, Honolulu', coords: [21.38643, -157.94199], url: honolulu('UkxzT2xxVlpwUG9Y/W2CCHNL/TL-0126_Moanalua_and_Kaonohi.stream'), modos: V, zonaHoraria: HI },
 
-  // --- Autopistas de Los Ángeles (Caltrans) ---
-  { id: 'la-5-zoo', nombre: 'I-5 en Zoo Drive', ciudad: 'Griffith Park, LA', coords: [34.15109, -118.28078], url: caltrans(31), modos: ['vehiculos'], zonaHoraria: 'America/Los_Angeles' },
-  { id: 'la-710-3rd', nombre: 'I-710 en 3rd St', ciudad: 'East LA', coords: [34.03242, -118.17007], url: caltrans(285), modos: ['vehiculos'], zonaHoraria: 'America/Los_Angeles' },
-  { id: 'la-110-ave26', nombre: 'I-110 en Avenue 26', ciudad: 'Cypress Park, LA', coords: [34.0837, -118.2215], url: caltrans(196), modos: ['vehiculos'], zonaHoraria: 'America/Los_Angeles' },
-  { id: 'la-10-channing', nombre: 'I-10 en Channing St', ciudad: 'Los Ángeles', coords: [34.0246, -118.2379], url: caltrans(126), modos: ['vehiculos'], zonaHoraria: 'America/Los_Angeles' },
-  { id: 'la-10-santamonica', nombre: 'I-10 en McClure Tunnel', ciudad: 'Santa Monica', coords: [34.0115, -118.4962], url: caltrans(101), modos: ['vehiculos'], zonaHoraria: 'America/Los_Angeles' },
-  { id: 'la-105-sepulveda', nombre: 'I-105 en Sepulveda Blvd', ciudad: 'cerca de LAX', coords: [33.93146, -118.39582], url: caltrans(301), modos: ['vehiculos'], zonaHoraria: 'America/Los_Angeles' },
+  // --- Autopistas ---
+  { id: 'de-i95-state-line', nombre: 'I-95 en la frontera con Maryland', ciudad: 'Newark, Delaware', coords: [39.6388, -75.7863], url: deldot('NCAM307'), modos: V, zonaHoraria: DE },
+  { id: 'hnl-h1-kualakai', nombre: 'H-1 en Kualakai Pkwy', ciudad: 'Kapolei, Oahu', coords: [21.37325, -158.05284], url: honolulu('eGNPNml0UHc3RFFI/HDOT/TL-0331_H1_and_Kualakai_Message_Sign.stream'), modos: V, zonaHoraria: HI },
+  { id: 'ca-i80-ashby', nombre: 'I-80 en Ashby Ave', ciudad: 'Berkeley, California', coords: [37.85214, -122.29996], url: caltrans('D4/W80_at_Ashby'), modos: V, zonaHoraria: CA },
+  { id: 'ca-sr99-shaw', nombre: 'SR-99 en Shaw Ave', ciudad: 'Fresno, California', coords: [36.807656, -119.886741], url: caltrans('D6/99_Shaw_Ave'), modos: V, zonaHoraria: CA },
+  { id: 'ca-i405-warner', nombre: 'I-405 al sur de Warner Ave', ciudad: 'Fountain Valley, California', coords: [33.71363, -117.96393], url: caltrans('D12/NB405Warner'), modos: V, zonaHoraria: CA },
+  { id: 'ca-i405-goldenwest', nombre: 'I-405 en Goldenwest St', ciudad: 'Westminster, California', coords: [33.74514, -118.00494], url: caltrans('D12/NB405Goldenwest'), modos: V, zonaHoraria: CA },
+  { id: 'ca-i5-old-town', nombre: 'I-5 al norte de Old Town', ciudad: 'San Diego, California', coords: [32.74958, -117.19542], url: caltrans('D11/C009_NB_5_JNO_Old_Town'), modos: V, zonaHoraria: CA },
 ];
 
 // Clases COCO que se cuentan en cada modo y modelo usado.
