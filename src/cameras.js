@@ -6,6 +6,8 @@
 //  - Delaware: DelDOT (Delaware Department of Transportation).
 //  - Honolulu: City & County of Honolulu y Hawaii DOT.
 //  - California: Caltrans (distritos 4, 6, 11 y 12).
+//  - Lyon: Métropole de Lyon, sistema Criter (Licence Ouverte, citar la fuente).
+//    No emite vídeo: publica una foto en 1080p por minuto (`tipo: 'foto'`).
 // Coordenadas: las publicadas por cada organismo (vía OpenTrafficCamMap y la API CCTV de Caltrans).
 // Se eligieron por nitidez (la mayoría 1080p y más de 1 Mbps) y, en el modo
 // Personas, por estar en calles con tránsito peatonal y no en carreteras.
@@ -13,10 +15,12 @@
 const deldot = (id) => `https://video.deldot.gov/live/${id}.stream/playlist.m3u8`;
 const honolulu = (path) => `https://cdn3.wowza.com/5/${path}/playlist.m3u8`;
 const caltrans = (path) => `https://wzmedia.dot.ca.gov/${path}.stream/playlist.m3u8`;
+const lyon = (codigo) => `https://download.data.grandlyon.com/files/rdata/pvo_patrimoine_voirie.pvocameracriter/${codigo}.JPG`;
 
 const DE = 'America/New_York';
 const HI = 'Pacific/Honolulu';
 const CA = 'America/Los_Angeles';
+const FR = 'Europe/Paris';
 const P = ['personas'];
 const V = ['vehiculos'];
 const PV = ['personas', 'vehiculos'];
@@ -48,6 +52,14 @@ export const CAMARAS = [
   { id: 'ca-sr99-shaw', nombre: 'SR-99 en Shaw Ave', ciudad: 'Fresno, California', coords: [36.807656, -119.886741], url: caltrans('D6/99_Shaw_Ave'), modos: V, zonaHoraria: CA },
   { id: 'ca-i405-warner', nombre: 'I-405 al sur de Warner Ave', ciudad: 'Fountain Valley, California', coords: [33.71363, -117.96393], url: caltrans('D12/NB405Warner'), modos: V, zonaHoraria: CA },
   { id: 'ca-i405-goldenwest', nombre: 'I-405 en Goldenwest St', ciudad: 'Westminster, California', coords: [33.74514, -118.00494], url: caltrans('D12/NB405Goldenwest'), modos: V, zonaHoraria: CA },
+  // --- Lyon: fotos cada minuto (cubren la mañana europea, cuando en EE. UU. es de noche) ---
+  { id: 'lyon-vauboin', nombre: 'Place Vauboin', ciudad: 'Tassin, Lyon', coords: [45.76378, 4.7813], url: lyon('CWTA006'), tipo: 'foto', modos: PV, zonaHoraria: FR },
+  { id: 'lyon-grange-blanche', nombre: 'Cours Albert Thomas en Grange Blanche', ciudad: 'Lyon', coords: [45.74958, 4.85958], url: lyon('CWL3005'), tipo: 'foto', modos: PV, zonaHoraria: FR },
+  { id: 'lyon-caluire', nombre: 'Bd de Stalingrad', ciudad: 'Caluire, Lyon', coords: [45.77169, 4.85873], url: lyon('CWL6165'), tipo: 'foto', modos: PV, zonaHoraria: FR },
+  { id: 'lyon-mulatiere', nombre: 'Pont de la Mulatière', ciudad: 'Lyon', coords: [45.72886, 4.8157], url: lyon('CWML005'), tipo: 'foto', modos: V, zonaHoraria: FR },
+  { id: 'lyon-porte-la-pape', nombre: 'Porte de La Pape', ciudad: 'Villeurbanne, Lyon', coords: [45.78344, 4.89207], url: lyon('CWVL802'), tipo: 'foto', modos: V, zonaHoraria: FR },
+  { id: 'lyon-pont-poincare', nombre: 'Pont Poincaré', ciudad: 'Villeurbanne, Lyon', coords: [45.78825, 4.86041], url: lyon('CW3CL005'), tipo: 'foto', modos: V, zonaHoraria: FR },
+
   { id: 'ca-i5-old-town', nombre: 'I-5 al norte de Old Town', ciudad: 'San Diego, California', coords: [32.74958, -117.19542], url: caltrans('D11/C009_NB_5_JNO_Old_Town'), modos: V, zonaHoraria: CA },
 ];
 
@@ -60,7 +72,7 @@ export const MODOS = {
     modelo: 'yolov8s.onnx',
     clases: ['person'],
     confianza: 0.3,
-    respaldo: 'fallback/personas.mp4',
+    respaldo: 'demo/personas.mp4',
   },
   vehiculos: {
     nombre: 'Vehículos',
@@ -68,7 +80,7 @@ export const MODOS = {
     // Mismo conjunto que `vehiculo_labels` en el detector Flask original.
     clases: ['bicycle', 'car', 'motorcycle', 'bus', 'truck'],
     confianza: 0.35,
-    respaldo: 'fallback/vehiculos.mp4',
+    respaldo: 'demo/vehiculos.mp4',
   },
 };
 
@@ -84,3 +96,6 @@ export const NOMBRES_CLASE = {
 export function camarasDelModo(modo) {
   return CAMARAS.filter((c) => c.modos.includes(modo));
 }
+
+// Las cámaras sin `tipo` son de vídeo HLS.
+export const tipoDe = (cam) => cam.tipo ?? 'video';

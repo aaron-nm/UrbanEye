@@ -2,6 +2,7 @@
 // navegador podrá leer sus fotogramas desde GitHub Pages:
 //   - la playlist HLS responde 200 y es un #EXTM3U
 //   - la playlist y un segmento de vídeo envían Access-Control-Allow-Origin
+//   - en las cámaras de foto, la imagen responde 200, es image/* y envía CORS
 // Uso: npm run check-cameras
 import { CAMARAS } from '../src/cameras.js';
 
@@ -16,8 +17,18 @@ async function pedir(url) {
 const permiteOrigen = (r) => ['*', ORIGEN].includes(r.headers.get('access-control-allow-origin'));
 const primeraRuta = (m3u8) => m3u8.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
 
+async function comprobarFoto(cam) {
+  const r = await fetch(cam.url, { headers: { Origin: ORIGEN }, signal: AbortSignal.timeout(TIEMPO_MS) });
+  await r.arrayBuffer();
+  if (!r.ok) return `la foto respondió ${r.status}`;
+  if (!r.headers.get('content-type')?.startsWith('image/')) return 'la respuesta no es una imagen';
+  if (!permiteOrigen(r)) return 'foto sin CORS';
+  return null;
+}
+
 async function comprobar(cam) {
   if (!cam.url.startsWith('https://')) return 'no es HTTPS (el navegador lo bloqueará desde Pages)';
+  if (cam.tipo === 'foto') return comprobarFoto(cam);
   let { r, texto } = await pedir(cam.url);
   if (!r.ok || !texto.includes('#EXTM3U')) return `playlist respondió ${r.status}`;
   if (!permiteOrigen(r)) return 'playlist sin CORS';

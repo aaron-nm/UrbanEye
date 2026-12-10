@@ -19,6 +19,7 @@
           <button type="button" data-modo="personas" role="radio">🚶 Personas</button>
           <button type="button" data-modo="vehiculos" role="radio">🚗 Vehículos</button>
         </div>
+        <button type="button" id="abrir-demo" class="boton-secundario" title="Vídeo grabado, por si no hay actividad en las cámaras">▶ Demo</button>
         <button type="button" id="abrir-registro" class="boton-secundario">📊 Registro</button>
       </nav>
     </header>
@@ -33,7 +34,9 @@
 
           <div id="cargando" role="status" hidden>
             <div class="rueda" aria-hidden="true"></div>
+            <div class="icono-aviso" aria-hidden="true">⚠</div>
             <span id="cargando-texto">Conectando…</span>
+            <small id="cargando-nota" hidden></small>
           </div>
 
           <div id="contador" hidden></div>

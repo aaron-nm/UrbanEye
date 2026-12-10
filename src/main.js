@@ -1,8 +1,9 @@
 import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
-import { camarasDelModo, MODOS, NOMBRES_CLASE } from './cameras.js';
+import { camarasDelModo, MODOS, NOMBRES_CLASE, tipoDe } from './cameras.js';
 import { Stream } from './stream.js';
+import { FotoStream } from './foto.js';
 import { Detector } from './detector/index.js';
 import { Registro } from './db.js';
 import { iniciarVistaRegistro } from './registro-ui.js';
@@ -19,17 +20,21 @@ const ctx = lienzo.getContext('2d');
 const estado = {
   modo: localStorage.getItem('urbaneye:modo') in MODOS ? localStorage.getItem('urbaneye:modo') : 'vehiculos',
   camara: null,
-  fuente: null, // 'directo' | 'respaldo' | null
+  // De dónde salen las imágenes que se analizan: 'directo' (vídeo o foto real),
+  // 'respaldo' (clip local porque la cámara cayó), 'demo' o null (nada que analizar).
+  fuente: null,
   cajas: [],
-  ultimoConteo: {}, // camId|modo -> total más reciente (colorea el mapa)
   ocupado: false,
   ultimaInferencia: 0,
+  versionAnalizada: -1, // última foto ya analizada (cámaras de foto)
   modeloListo: false,
 };
 
 const registro = new Registro();
 const detector = new Detector();
 const stream = new Stream(video, alCambiarEstadoStream);
+const fotos = new FotoStream(alCambiarEstadoStream);
+let reproductor = stream; // el que corresponde a la cámara abierta
 
 // ---------------------------------------------------------------- Mapa
 const mapa = L.map('mapa', { worldCopyJump: true });
@@ -40,23 +45,20 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 const capaMarcadores = L.layerGroup().addTo(mapa);
 const marcadores = new Map();
 
-function nivel(total) {
-  if (total == null) return '';
-  const [medio, alto] = estado.modo === 'personas' ? [1, 6] : [1, 10];
-  if (total >= alto) return 'nivel-2';
-  if (total >= medio) return 'nivel-1';
-  return 'nivel-0';
-}
+const SVG = {
+  video:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>',
+  foto: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
+};
 
 function icono(cam) {
-  const total = estado.ultimoConteo[`${cam.id}|${estado.modo}`];
+  const tipo = tipoDe(cam);
   const activo = estado.camara?.id === cam.id ? ' activo' : '';
   return L.divIcon({
     className: '',
-    html: `<span class="pin ${nivel(total)}${activo}">${total ?? ''}</span>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
+    html: `<span class="pin ${tipo}${activo}">${SVG[tipo]}</span>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
   });
 }
 
@@ -65,8 +67,9 @@ function pintarMarcadores(encuadrar) {
   marcadores.clear();
   const camaras = camarasDelModo(estado.modo);
   for (const cam of camaras) {
+    const tipo = tipoDe(cam) === 'foto' ? 'Foto cada minuto' : 'Vídeo en directo';
     const m = L.marker(cam.coords, { icon: icono(cam), title: cam.nombre })
-      .bindTooltip(`<b>${cam.nombre}</b><br>${cam.ciudad}`)
+      .bindTooltip(`<b>${cam.nombre}</b><br>${cam.ciudad}<br><small>${tipo}</small>`)
       .on('click', () => seleccionarCamara(cam))
       .addTo(capaMarcadores);
     marcadores.set(cam.id, { m, cam });
@@ -79,6 +82,15 @@ function refrescarIcono(camId) {
   if (entrada) entrada.m.setIcon(icono(entrada.cam));
 }
 
+// Leyenda de los dos tipos de cámara.
+const leyenda = L.control({ position: 'bottomleft' });
+leyenda.onAdd = () => {
+  const div = L.DomUtil.create('div', 'leyenda');
+  div.innerHTML = `<span><i class="pin video">${SVG.video}</i> Vídeo en directo</span><span><i class="pin foto">${SVG.foto}</i> Foto cada minuto</span>`;
+  return div;
+};
+leyenda.addTo(mapa);
+
 // ---------------------------------------------------------------- Modo
 async function cambiarModo(modo) {
   estado.modo = modo;
@@ -87,15 +99,17 @@ async function cambiarModo(modo) {
 
   registro.guardar();
   estado.cajas = [];
-  if (estado.camara && !estado.camara.modos.includes(modo)) cerrarCamara();
+  if (estado.camara?.demo) seleccionarDemo(); // la demo cambia al clip del nuevo modo
+  else if (estado.camara && !estado.camara.modos.includes(modo)) cerrarCamara();
   pintarMarcadores(true);
   // Si la cámara sigue abierta, el respaldo debe ser el del nuevo modo.
-  if (estado.camara) {
-    stream.cambiarRespaldo(BASE + MODOS[modo].respaldo);
+  if (estado.camara && !estado.camara.demo) {
+    reproductor.cambiarRespaldo(BASE + MODOS[modo].respaldo);
     refrescarIcono(estado.camara.id);
   }
 
   estado.modeloListo = false;
+  estado.versionAnalizada = -1;
   const m = MODOS[modo];
   $('estado-modelo').textContent = `Cargando modelo ${m.modelo.replace('.onnx', '')}…`;
   try {
@@ -115,8 +129,12 @@ document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('clic
 function seleccionarCamara(cam) {
   const anterior = estado.camara;
   registro.guardar();
+  stream.cerrar();
+  fotos.cerrar();
   estado.camara = cam;
+  estado.fuente = null;
   estado.cajas = [];
+  estado.versionAnalizada = -1;
   if (anterior) refrescarIcono(anterior.id);
   refrescarIcono(cam.id);
 
@@ -127,17 +145,32 @@ function seleccionarCamara(cam) {
   $('info-camara').hidden = false;
   actualizarInfoCamara();
   actualizarContador({});
-  stream.abrir(cam, BASE + MODOS[estado.modo].respaldo);
+  reproductor = tipoDe(cam) === 'foto' ? fotos : stream;
+  reproductor.abrir(cam, BASE + MODOS[estado.modo].respaldo);
 }
+
+// El vídeo de demostración solo se descarga al pulsar el botón.
+function seleccionarDemo() {
+  seleccionarCamara({
+    id: 'demo',
+    demo: true,
+    nombre: 'Vídeo de demostración',
+    ciudad: 'grabación',
+    url: BASE + MODOS[estado.modo].respaldo,
+    modos: Object.keys(MODOS),
+  });
+}
+$('abrir-demo').addEventListener('click', seleccionarDemo);
 
 function cerrarCamara() {
   const anterior = estado.camara;
   stream.cerrar();
+  fotos.cerrar();
   estado.camara = null;
   estado.fuente = null;
   if (anterior) refrescarIcono(anterior.id);
   for (const id of ['contador', 'estado', 'aviso-respaldo', 'info-camara']) $(id).hidden = true;
-  mostrarCarga(null);
+  mostrarAviso(null);
   lienzo.hidden = true;
   $('mensaje-inicial').hidden = false;
 }
@@ -153,37 +186,61 @@ function limpiarLienzo() {
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
 }
 
-// Rueda de carga en el centro del visor; con `texto` null se oculta.
-function mostrarCarga(texto) {
-  $('cargando').hidden = texto === null;
-  $('visor').classList.toggle('atenuado', texto !== null);
-  if (texto !== null) $('cargando-texto').textContent = texto;
+// Mensaje en el centro del visor, con la imagen oscurecida detrás.
+// tipo 'carga' muestra la rueda y 'aviso' un icono de advertencia; null lo oculta.
+function mostrarAviso(tipo, texto = '', nota = '') {
+  const caja = $('cargando');
+  caja.hidden = tipo === null;
+  $('visor').classList.toggle('atenuado', tipo !== null);
+  if (tipo === null) return;
+  caja.className = tipo;
+  $('cargando-texto').textContent = texto;
+  $('cargando-nota').textContent = nota;
+  $('cargando-nota').hidden = !nota;
 }
 
 function actualizarInfoCamara() {
   const cam = estado.camara;
   if (!cam) return;
-  const hora = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: cam.zonaHoraria }).format(new Date());
-  $('info-camara').innerHTML = `<b>${cam.nombre}</b> · ${cam.ciudad} <span>· hora local ${hora}</span>`;
+  if (cam.demo) {
+    $('info-camara').innerHTML = `<b>${cam.nombre}</b> <span>· ${cam.ciudad}</span>`;
+    return;
+  }
+  const formato = (d) => new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: cam.zonaHoraria }).format(d);
+  const extra = reproductor === fotos && fotos.hora ? ` · foto de las ${formato(fotos.hora)}` : '';
+  $('info-camara').innerHTML = `<b>${cam.nombre}</b> · ${cam.ciudad} <span>· hora local ${formato(new Date())}${extra}</span>`;
 }
 setInterval(actualizarInfoCamara, 30_000);
 
 function alCambiarEstadoStream(e) {
+  const cam = estado.camara;
+  const esDemo = !!cam?.demo;
+
+  // Arriba a la derecha: solo qué se está viendo (directo, foto o demo), nunca avisos de conexión.
   const insignia = $('estado');
-  insignia.hidden = false;
-  insignia.className = `insignia ${e}`;
-  insignia.textContent = { cargando: 'Conectando…', directo: '● EN DIRECTO', reconectando: 'Reconectando…', respaldo: 'RESPALDO', 'sin-senal': 'SIN SEÑAL' }[e];
-  mostrarCarga({ cargando: 'Conectando con la cámara…', reconectando: 'Señal perdida · reconectando…', 'sin-senal': 'Sin señal · reintentando…' }[e] ?? null);
+  const textoInsignia = esDemo
+    ? { directo: '▶ DEMO · grabación', reconectando: '▶ DEMO · grabación' }[e]
+    : { directo: '● EN DIRECTO', foto: '⚠ Esta cámara solo envía una imagen por minuto' }[e];
+  insignia.hidden = !textoInsignia;
+  insignia.className = `insignia ${esDemo ? 'demo' : e}`;
+  insignia.textContent = textoInsignia ?? '';
+
+  // En el centro: carga y pérdidas de conexión.
+  if (e === 'cargando') mostrarAviso('carga', esDemo ? 'Cargando vídeo de demostración…' : 'Conectando con la cámara…');
+  else if (e === 'reconectando') mostrarAviso('carga', 'Señal perdida · reconectando…');
+  else if (e === 'sin-senal' && esDemo) mostrarAviso('aviso', 'Vídeo de demostración no disponible');
+  else if (e === 'sin-senal')
+    mostrarAviso('aviso', 'Se ha perdido la conexión con la cámara', 'Es habitual en cámaras públicas. Se reintentará automáticamente.');
+  else mostrarAviso(null);
+
+  // Abajo a la derecha: aviso discreto cuando una cámara caída se sustituye por el clip.
   $('aviso-respaldo').hidden = e !== 'respaldo';
-  if (e === 'sin-senal') {
-    $('aviso-respaldo').hidden = false;
-    $('aviso-respaldo').textContent = '⚠ Cámara inalcanzable y sin vídeo de respaldo disponible';
-  } else {
-    $('aviso-respaldo').textContent = '⚠ Cámara inalcanzable — usando vídeo de respaldo';
-  }
-  if (estado.fuente && estado.fuente !== e) registro.guardar();
-  estado.fuente = e === 'directo' || e === 'respaldo' ? e : null;
+
+  const fuente = { directo: esDemo ? 'demo' : 'directo', foto: 'directo', respaldo: 'respaldo' }[e] ?? null;
+  if (estado.fuente && estado.fuente !== fuente) registro.guardar();
+  estado.fuente = fuente;
   estado.cajas = [];
+  if (e === 'foto') actualizarInfoCamara();
 }
 
 // ---------------------------------------------------------------- Detección y dibujo
@@ -199,14 +256,24 @@ function actualizarContador(porClase) {
   $('contador').innerHTML = `${m.nombre} detectad${estado.modo === 'personas' ? 'as' : 'os'}: ${total}${detalle}`;
 }
 
-async function inferir() {
+// Lo que hay que dibujar y analizar: la foto actual o el fotograma del vídeo.
+function origen() {
+  if (reproductor === fotos) {
+    const img = fotos.imagen;
+    return img ? { fuente: img, ancho: img.naturalWidth, alto: img.naturalHeight } : null;
+  }
+  if (video.readyState < 2 || !video.videoWidth) return null;
+  return { fuente: video, ancho: video.videoWidth, alto: video.videoHeight };
+}
+
+async function inferir(imagen) {
   const cam = estado.camara;
   const modo = estado.modo;
   const fuente = estado.fuente;
   estado.ocupado = true;
   estado.ultimaInferencia = performance.now();
   try {
-    const bitmap = await createImageBitmap(video);
+    const bitmap = await createImageBitmap(imagen);
     const m = MODOS[modo];
     const { cajas, ms } = await detector.detectar(bitmap, m.clases, m.confianza);
     // Descartar si mientras tanto cambió la cámara, el modo o la fuente.
@@ -214,15 +281,9 @@ async function inferir() {
     estado.cajas = cajas;
     const porClase = Object.fromEntries(m.clases.map((c) => [c, 0]));
     for (const c of cajas) porClase[c.clase]++;
-    const total = cajas.length;
     actualizarContador(porClase);
     $('rendimiento').textContent = `${Math.round(ms)} ms por análisis`;
-    const clave = `${cam.id}|${modo}`;
-    if (estado.ultimoConteo[clave] !== total) {
-      estado.ultimoConteo[clave] = total;
-      refrescarIcono(cam.id);
-    }
-    registro.anotar(cam, modo, fuente, porClase);
+    if (fuente !== 'demo') registro.anotar(cam, modo, fuente, porClase); // la demo no ensucia el histórico
   } catch (e) {
     console.error('Error en la detección:', e);
   } finally {
@@ -232,13 +293,15 @@ async function inferir() {
 
 function dibujar() {
   requestAnimationFrame(dibujar);
-  if (!estado.camara || video.readyState < 2 || !video.videoWidth) return;
+  if (!estado.camara) return;
+  const o = origen();
+  if (!o) return;
 
-  if (lienzo.width !== video.videoWidth || lienzo.height !== video.videoHeight) {
-    lienzo.width = video.videoWidth;
-    lienzo.height = video.videoHeight;
+  if (lienzo.width !== o.ancho || lienzo.height !== o.alto) {
+    lienzo.width = o.ancho;
+    lienzo.height = o.alto;
   }
-  ctx.drawImage(video, 0, 0);
+  ctx.drawImage(o.fuente, 0, 0);
 
   const grosor = Math.max(2, lienzo.width / 400);
   ctx.lineWidth = grosor;
@@ -258,14 +321,15 @@ function dibujar() {
     ctx.fillText(etiqueta, c.x + 3, y - 2);
   }
 
-  if (
-    estado.modeloListo &&
-    estado.fuente &&
-    !estado.ocupado &&
-    !video.paused &&
-    performance.now() - estado.ultimaInferencia >= INTERVALO_INFERENCIA_MS
-  ) {
-    inferir();
+  if (!estado.modeloListo || !estado.fuente || estado.ocupado) return;
+  if (reproductor === fotos) {
+    // Una foto nueva por minuto: se analiza una sola vez.
+    if (fotos.version !== estado.versionAnalizada) {
+      estado.versionAnalizada = fotos.version;
+      inferir(o.fuente);
+    }
+  } else if (!video.paused && performance.now() - estado.ultimaInferencia >= INTERVALO_INFERENCIA_MS) {
+    inferir(o.fuente);
   }
 }
 

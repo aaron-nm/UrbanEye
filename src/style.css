@@ -82,6 +82,11 @@ button.peligro { border-color: #6e2b2b; color: #ffb3ad; }
   pointer-events: none;
 }
 #cargando[hidden] { display: none; }
+#cargando small { color: var(--tenue); font-size: 0.78rem; max-width: 22rem; text-align: center; }
+#cargando .icono-aviso { display: none; font-size: 2.2rem; color: var(--aviso); line-height: 1; }
+#cargando.aviso .rueda { display: none; }
+#cargando.aviso .icono-aviso { display: block; }
+#cargando.aviso #cargando-texto { color: var(--aviso); font-weight: 600; }
 .rueda {
   width: 44px;
   height: 44px;
@@ -132,9 +137,15 @@ button.peligro { border-color: #6e2b2b; color: #ffb3ad; }
   z-index: 2;
 }
 .insignia.directo { color: #ff6b6b; }
-.insignia.cargando, .insignia.reconectando { color: var(--tenue); }
-.insignia.respaldo { color: var(--aviso); }
-.insignia.sin-senal { color: var(--peligro); }
+.insignia.demo { color: #7dd3fc; }
+/* Cámaras de foto: aviso fijo de que solo llega una imagen por minuto */
+.insignia.foto {
+  color: var(--aviso);
+  background: rgba(30, 22, 0, 0.82);
+  border: 1px solid rgba(240, 180, 41, 0.45);
+  font-weight: 600;
+  max-width: calc(100% - 36px);
+}
 
 /* Aviso discreto en una esquina cuando se usa el vídeo de respaldo */
 #aviso-respaldo {
@@ -178,19 +189,33 @@ button.peligro { border-color: #6e2b2b; color: #ffb3ad; }
 .pin {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: 2px solid #fff;
-  font: 700 12px system-ui, sans-serif;
-  color: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  background: #6b7280;
+  background: #2f80ed;
+  transition: transform 0.15s, background 0.15s;
 }
-.pin.nivel-0 { background: #2f80ed; }
-.pin.nivel-1 { background: #e0a800; }
-.pin.nivel-2 { background: #e5484d; }
-.pin.activo { outline: 3px solid var(--acento); outline-offset: 2px; }
+.pin svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pin.foto { background: #8b5cf6; }
+.pin.activo { background: var(--acento); transform: scale(1.25); box-shadow: 0 0 0 4px rgba(63, 185, 80, 0.35), 0 1px 4px rgba(0, 0, 0, 0.5); }
+
+/* Leyenda del mapa */
+.leyenda {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(23, 26, 33, 0.9);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 0.75rem;
+}
+.leyenda span { display: flex; align-items: center; gap: 6px; }
+.leyenda .pin { width: 20px; height: 20px; border-width: 1.5px; }
+.leyenda .pin svg { width: 11px; height: 11px; }
 
 /* --- Diálogo de registro --- */
 dialog {

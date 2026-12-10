@@ -49,6 +49,7 @@ export class Stream {
     clearInterval(this.vigilante);
     clearTimeout(this.reintento);
     this._destruirHls();
+    this.video.onerror = null;
     this.video.removeAttribute('src');
     this.video.load();
     this.estado = null;
@@ -78,7 +79,19 @@ export class Stream {
       this._usarRespaldo();
     };
 
-    if (Hls.isSupported()) {
+    if (/\.mp4(\?|$)/.test(this.camara.url)) {
+      // Clip local (demo): se reproduce en bucle y no tiene respaldo propio.
+      video.src = this.camara.url;
+      video.loop = true;
+      video.onerror = () => {
+        if (gen !== this.generacion) return;
+        clearInterval(this.vigilante);
+        this._cambiar('sin-senal');
+      };
+      video.play().catch(() => {});
+      this._vigilar(gen, () => {});
+      return;
+    } else if (Hls.isSupported()) {
       const hls = new Hls({ liveSyncDurationCount: 3, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
       this.hls = hls;
       hls.on(Hls.Events.ERROR, (_, d) => {
