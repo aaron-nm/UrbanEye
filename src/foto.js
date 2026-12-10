@@ -1,6 +1,5 @@
 // "Cámara" que publica una foto nueva cada minuto en lugar de vídeo (Lyon).
-// Misma interfaz que Stream: abrir(), cerrar(), cambiarRespaldo() y un
-// callback con el estado.
+// Misma interfaz que Stream: abrir(), cerrar() y un callback con el estado.
 const REFRESCO_MS = 60_000;
 const REINTENTO_MS = 15_000;
 const FALLOS_MAX = 3; // fallos seguidos antes de dar la cámara por perdida
@@ -26,8 +25,6 @@ export class FotoStream {
     this._cambiar('cargando');
     this._cargar(this.generacion);
   }
-
-  cambiarRespaldo() {}
 
   cerrar() {
     this.generacion++;

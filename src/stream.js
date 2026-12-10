@@ -1,5 +1,6 @@
-// Reproduce una cámara HLS en un <video>. Si la cámara no responde, cambia a un
-// clip local de respaldo y reintenta el directo cada minuto.
+// Reproduce una cámara HLS en un <video>. Si la cámara no responde, avisa
+// ('sin-senal') y reintenta el directo cada minuto. También reproduce los clips
+// MP4 de la demo, que solo se descargan cuando se abre la demo.
 import Hls from 'hls.js';
 
 const TIEMPO_CONGELADO_MS = 2_500; // sin fotogramas nuevos → "reconectando"
@@ -9,7 +10,7 @@ const REINTENTO_MS = 60_000;
 export class Stream {
   /**
    * @param {HTMLVideoElement} video
-   * @param {(estado: 'cargando'|'directo'|'reconectando'|'respaldo'|'sin-senal') => void} alCambiarEstado
+   * @param {(estado: 'cargando'|'directo'|'reconectando'|'sin-senal') => void} alCambiarEstado
    */
   constructor(video, alCambiarEstado) {
     this.video = video;
@@ -27,21 +28,10 @@ export class Stream {
     this.generacion = 0; // invalida callbacks de cámaras anteriores
   }
 
-  abrir(camara, urlRespaldo) {
+  abrir(camara) {
     this.cerrar();
     this.camara = camara;
-    this.urlRespaldo = urlRespaldo;
     this._intentarDirecto();
-  }
-
-  /** Cambia el clip de respaldo sin cortar el directo. */
-  cambiarRespaldo(url) {
-    if (url === this.urlRespaldo) return;
-    this.urlRespaldo = url;
-    if (this.estado === 'respaldo' || this.estado === 'sin-senal') {
-      clearTimeout(this.reintento);
-      this._usarRespaldo();
-    }
   }
 
   cerrar() {
@@ -76,11 +66,11 @@ export class Stream {
     const fallo = (motivo) => {
       if (gen !== this.generacion) return;
       console.warn(`[${this.camara.id}] Cámara inalcanzable: ${motivo}`);
-      this._usarRespaldo();
+      this._sinSenal();
     };
 
     if (/\.mp4(\?|$)/.test(this.camara.url)) {
-      // Clip local (demo): se reproduce en bucle y no tiene respaldo propio.
+      // Clip local (demo): se reproduce en bucle.
       video.src = this.camara.url;
       video.loop = true;
       video.onerror = () => {
@@ -134,22 +124,19 @@ export class Stream {
     }, 500);
   }
 
-  _usarRespaldo() {
+  // La cámara no responde: se deja de reproducir, se avisa y se prueba el directo
+  // cada minuto en segundo plano. No se sustituye por ningún otro vídeo.
+  _sinSenal() {
     const gen = this.generacion;
     clearInterval(this.vigilante);
     this._destruirHls();
-    const video = this.video;
-    video.onerror = () => {
-      if (gen === this.generacion) this._cambiar('sin-senal');
-    };
-    video.src = this.urlRespaldo;
-    video.loop = true;
-    video.play().catch(() => {});
-    this._cambiar('respaldo');
+    this.video.onerror = null;
+    this._cambiar('sin-senal');
+    clearTimeout(this.reintento);
     this.reintento = setTimeout(() => this._probarDirecto(gen), REINTENTO_MS);
   }
 
-  // Prueba el directo en segundo plano, sin cortar el respaldo hasta que funcione.
+  // Prueba el directo en segundo plano y, si responde, lo vuelve a abrir.
   _probarDirecto(gen) {
     if (gen !== this.generacion) return;
     if (!Hls.isSupported()) {

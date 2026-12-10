@@ -13,7 +13,7 @@ Pick a camera on the map and UrbanEye analyses its video in real time: it draws 
 - **Two modes**, people and vehicles (with a count per vehicle type), sharing one model: the official Ultralytics `yolo11s` (COCO) with FP16 weights, 18 MB. In the demo clips it found far more small, distant motorcycles than `yolov8n`, `yolo11n` or `yolov8s`, at half the size of `yolov8s`. Motorcycles and bicycles use a lower confidence threshold because they usually appear small.
 - **In-browser inference** with [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/): WebGPU when available, WebAssembly otherwise, inside a Web Worker so the UI never blocks.
 - **Demo button**: plays a recorded clip of pedestrians or traffic (depending on the mode), for when the cameras show little activity. The clip is only downloaded when requested.
-- **Unreachable cameras are handled**: a spinner appears while reconnecting, and if a camera stays down the same demo clip is analysed instead, with a notice, while the live stream is retried every minute.
+- **Unreachable cameras are handled**: a spinner appears while reconnecting, and if a camera stays down a warning is shown over its last image while the live stream is retried every minute.
 - **IndexedDB log**: per-minute averages and peaks for each camera over 7 days, with a chart, a table and CSV export. The data stays in your browser.
 
 ## How it works

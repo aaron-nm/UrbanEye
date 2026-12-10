@@ -32,7 +32,7 @@ export function iniciarVistaRegistro(dialogo, botonAbrir) {
     const datos = filtradas();
     const directo = datos.filter((f) => f.fuente === 'directo');
     $('#resumen-registro').textContent = datos.length
-      ? `${datos.length} minutos registrados · ${directo.length} en directo · ${datos.length - directo.length} de respaldo`
+      ? `${datos.length} minutos registrados` + (directo.length < datos.length ? ` · ${datos.length - directo.length} de respaldo (versión anterior)` : '')
       : 'Todavía no hay datos: abre una cámara en el mapa.';
     pintarGrafica(lienzo, datos);
 

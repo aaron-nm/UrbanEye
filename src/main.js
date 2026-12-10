@@ -26,13 +26,12 @@ const $ = (id) => document.getElementById(id);
 const video = $('video');
 const lienzo = $('lienzo');
 const ctx = lienzo.getContext('2d');
-const respaldo = (modo) => BASE + MODOS[modo].demos[0];
 
 const estado = {
   modo: localStorage.getItem('urbaneye:modo') in MODOS ? localStorage.getItem('urbaneye:modo') : 'vehiculos',
   camara: null,
   // De dónde salen las imágenes que se analizan: 'directo' (vídeo o foto real),
-  // 'respaldo' (clip local porque la cámara cayó), 'demo' o null (nada que analizar).
+  // 'demo' o null (nada que analizar: cargando, reconectando o sin señal).
   fuente: null,
   ocupado: false,
   ultimaInferencia: 0,
@@ -115,11 +114,7 @@ async function cambiarModo(modo) {
   if (estado.camara?.demo) seleccionarDemo(0); // la demo cambia a los clips del nuevo modo
   else if (estado.camara && !estado.camara.modos.includes(modo)) cerrarCamara();
   pintarMarcadores(true);
-  // Si la cámara sigue abierta, el respaldo debe ser el del nuevo modo.
-  if (estado.camara && !estado.camara.demo) {
-    reproductor.cambiarRespaldo(respaldo(modo));
-    refrescarIcono(estado.camara.id);
-  }
+  if (estado.camara && !estado.camara.demo) refrescarIcono(estado.camara.id);
 
   estado.versionAnalizada = -1;
   const m = MODOS[modo];
@@ -163,7 +158,7 @@ function seleccionarCamara(cam) {
   actualizarInfoCamara();
   actualizarContador({});
   reproductor = tipoDe(cam) === 'foto' ? fotos : stream;
-  reproductor.abrir(cam, respaldo(estado.modo));
+  reproductor.abrir(cam);
   actualizarFlechasDemo();
 }
 
@@ -224,7 +219,7 @@ function cerrarCamara() {
   estado.camara = null;
   estado.fuente = null;
   if (anterior) refrescarIcono(anterior.id);
-  for (const id of ['contador', 'estado', 'aviso-respaldo', 'info-camara', 'demo-anterior', 'demo-siguiente']) $(id).hidden = true;
+  for (const id of ['contador', 'estado', 'info-camara', 'demo-anterior', 'demo-siguiente']) $(id).hidden = true;
   mostrarAviso(null);
   lienzo.hidden = true;
   $('mensaje-inicial').hidden = false;
@@ -288,10 +283,7 @@ function alCambiarEstadoStream(e) {
     mostrarAviso('aviso', 'Se ha perdido la conexión con la cámara', 'Es habitual en cámaras públicas. Se reintentará automáticamente.');
   else mostrarAviso(null);
 
-  // Abajo a la derecha: aviso discreto cuando una cámara caída se sustituye por el clip.
-  $('aviso-respaldo').hidden = e !== 'respaldo';
-
-  const fuente = { directo: esDemo ? 'demo' : 'directo', foto: 'directo', respaldo: 'respaldo' }[e] ?? null;
+  const fuente = { directo: esDemo ? 'demo' : 'directo', foto: 'directo' }[e] ?? null;
   if (estado.fuente && estado.fuente !== fuente) registro.guardar();
   estado.fuente = fuente;
   seguimiento.reiniciar();

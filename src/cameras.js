@@ -74,7 +74,7 @@ export const MODOS = {
     modelo: 'yolo11s-fp16.onnx',
     clases: ['person'],
     confianza: 0.3,
-    // Clips del botón Demo; el primero también hace de respaldo si una cámara cae.
+    // Clips del botón Demo: solo se descargan al abrir la demo.
     demos: ['demo/personas-1.mp4', 'demo/personas-2.mp4'],
   },
   vehiculos: {
