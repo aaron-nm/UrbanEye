@@ -495,13 +495,84 @@ td.respaldo {
 }
 
 /* --- Móvil: mapa arriba, vídeo abajo --- */
-@media (max-width: 800px) {
+/* Móviles y tablets en vertical (también un iPad Pro, que mide 1024 px de ancho):
+   la cámara arriba, a todo el ancho y con su proporción 16:9, y el mapa debajo,
+   que es donde se usa el pulgar. */
+@media (max-width: 800px), (orientation: portrait) {
   .contenedor {
     flex-direction: column;
   }
-  #mapa {
-    flex: 0 0 38vh;
+  #panel {
+    order: -1;
+    flex: 0 0 auto;
+    /* vídeo 16:9 + fila de contador arriba + fila de información abajo + pie */
+    height: min(calc(56.25vw + 7.5rem), 68vh);
+    border-bottom: 1px solid var(--borde);
   }
+  #mapa {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Con la cámara a todo el ancho no queda sitio para superponer los textos sin
+     tapar la imagen: el contador y la insignia van en una fila encima del vídeo y
+     la información de la cámara en otra debajo. */
+  #panel #visor {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "contador insignia"
+      "imagen imagen"
+      "info info";
+    gap: 6px;
+    padding: 6px;
+    align-items: center;
+  }
+  #panel #lienzo,
+  #panel #mensaje-inicial {
+    grid-area: imagen;
+    justify-self: center;
+    align-self: center;
+  }
+  #panel #contador,
+  #panel .insignia,
+  #panel #info-camara {
+    position: static;
+    background: none;
+    padding: 0;
+  }
+  #panel #contador {
+    grid-area: contador;
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+  #panel #contador small {
+    font-size: 0.75rem;
+  }
+  #panel .insignia {
+    grid-area: insignia;
+    justify-self: end;
+    align-self: start;
+    font-size: 0.72rem;
+    max-width: 48vw;
+    text-align: right;
+  }
+  #panel #info-camara {
+    grid-area: info;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #panel #mensaje-inicial {
+    padding: 0.8rem 1rem;
+  }
+  #panel #mensaje-inicial p {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 800px) {
   .lema {
     display: none;
   }
