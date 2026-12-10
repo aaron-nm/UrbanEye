@@ -7,10 +7,20 @@ import { FotoStream } from './foto.js';
 import { Detector } from './detector/index.js';
 import { Registro } from './db.js';
 import { iniciarVistaRegistro } from './registro-ui.js';
+import { Seguimiento, fusionarDuplicados } from './seguimiento.js';
+import { TAMANO } from './detector/yolo.js';
 
 const BASE = import.meta.env.BASE_URL;
-const INTERVALO_INFERENCIA_MS = 300; // como mucho ~3 análisis por segundo
+// Unos 3 análisis por segundo bastan: entre uno y otro, el seguimiento mueve las
+// cajas con su velocidad. Analizar más a menudo hace que tiemblen (cada análisis
+// las coloca unos píxeles distintos). Con WASM, que tarda ~1 s, se espera 1,5
+// veces lo que dura cada análisis.
+const INTERVALO_MIN_MS = 300;
+const INTERVALO_MAX_MS = 1000;
+const seguimiento = new Seguimiento();
 const forzarWasm = new URLSearchParams(location.search).has('wasm');
+// DEPURACIÓN (temporal): con ?debug en la dirección, el pie muestra fotogramas perdidos y tirones.
+const DEPURAR = new URLSearchParams(location.search).has('debug');
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -24,9 +34,10 @@ const estado = {
   // De dónde salen las imágenes que se analizan: 'directo' (vídeo o foto real),
   // 'respaldo' (clip local porque la cámara cayó), 'demo' o null (nada que analizar).
   fuente: null,
-  cajas: [],
   ocupado: false,
   ultimaInferencia: 0,
+  msMedio: 300, // duración media de los últimos análisis
+  analisis: [], // instantes de los últimos análisis, para calcular cuántos por segundo
   versionAnalizada: -1, // última foto ya analizada (cámaras de foto)
   modeloListo: false,
   modeloCargado: null, // { url, backend } del modelo que ya está en el worker
@@ -100,7 +111,7 @@ async function cambiarModo(modo) {
   document.querySelectorAll('[data-modo]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.modo === modo)));
 
   registro.guardar();
-  estado.cajas = [];
+  seguimiento.reiniciar();
   if (estado.camara?.demo) seleccionarDemo(0); // la demo cambia a los clips del nuevo modo
   else if (estado.camara && !estado.camara.modos.includes(modo)) cerrarCamara();
   pintarMarcadores(true);
@@ -138,8 +149,9 @@ function seleccionarCamara(cam) {
   fotos.cerrar();
   estado.camara = cam;
   estado.fuente = null;
-  estado.cajas = [];
+  seguimiento.reiniciar();
   estado.versionAnalizada = -1;
+  if (DEPURAR) depuracion.reiniciar();
   if (anterior) refrescarIcono(anterior.id);
   refrescarIcono(cam.id);
 
@@ -206,7 +218,7 @@ function actualizarFlechasDemo() {
 function cerrarCamara() {
   const anterior = estado.camara;
   registro.guardar();
-  estado.cajas = [];
+  seguimiento.reiniciar();
   stream.cerrar();
   fotos.cerrar();
   estado.camara = null;
@@ -282,7 +294,7 @@ function alCambiarEstadoStream(e) {
   const fuente = { directo: esDemo ? 'demo' : 'directo', foto: 'directo', respaldo: 'respaldo' }[e] ?? null;
   if (estado.fuente && estado.fuente !== fuente) registro.guardar();
   estado.fuente = fuente;
-  estado.cajas = [];
+  seguimiento.reiniciar();
   if (e === 'foto') actualizarInfoCamara();
 }
 
@@ -309,27 +321,46 @@ function origen() {
   return { fuente: video, ancho: video.videoWidth, alto: video.videoHeight };
 }
 
-async function inferir(imagen) {
+async function inferir(o) {
+  const imagen = o.fuente;
   const cam = estado.camara;
   const modo = estado.modo;
   const fuente = estado.fuente;
   estado.ocupado = true;
   estado.ultimaInferencia = performance.now();
   try {
-    const bitmap = await createImageBitmap(imagen);
+    // Instante del fotograma analizado (tiempo del vídeo; null en las fotos).
+    const t = imagen === video ? tiempoFotograma() : null;
+    // Se copia el fotograma ya reducido al tamaño del modelo (640 px de lado mayor):
+    // mucho menos trabajo para el hilo principal que copiarlo entero, y el modelo lo
+    // iba a reducir igualmente. Si el navegador ignora el redimensionado, se usa el tamaño real.
+    const reduccion = Math.min(1, TAMANO / Math.max(o.ancho, o.alto));
+    const bitmap = await createImageBitmap(
+      imagen,
+      reduccion < 1 ? { resizeWidth: Math.round(o.ancho * reduccion), resizeHeight: Math.round(o.alto * reduccion), resizeQuality: 'medium' } : undefined,
+    );
+    const fx = o.ancho / bitmap.width; // el bitmap se transfiere al worker: medirlo antes
+    const fy = o.alto / bitmap.height;
     const m = MODOS[modo];
     // Se pide al modelo el umbral más bajo del modo y luego se aplica el de cada clase.
     const umbral = (clase) => m.umbrales?.[clase] ?? m.confianza;
     const minimo = Math.min(m.confianza, ...Object.values(m.umbrales ?? {}));
     const { cajas: todas, ms } = await detector.detectar(bitmap, m.clases, minimo);
-    const cajas = todas.filter((c) => c.puntuacion >= umbral(c.clase));
+    // Un mismo vehículo puede salir como coche y como camioneta a la vez: se cuenta una vez.
+    const cajas = fusionarDuplicados(
+      todas.filter((c) => c.puntuacion >= umbral(c.clase)).map((c) => ({ ...c, x: c.x * fx, y: c.y * fy, w: c.w * fx, h: c.h * fy })),
+    );
     // Descartar si mientras tanto cambió la cámara, el modo o la fuente.
     if (cam !== estado.camara || modo !== estado.modo || fuente !== estado.fuente) return;
-    estado.cajas = cajas;
+    seguimiento.actualizar(cajas, t);
+    estado.msMedio = 0.8 * estado.msMedio + 0.2 * ms;
+    const ahora = performance.now();
+    estado.analisis = [...estado.analisis.filter((x) => ahora - x < 2000), ahora];
     const porClase = Object.fromEntries(m.clases.map((c) => [c, 0]));
     for (const c of cajas) porClase[c.clase]++;
     actualizarContador(porClase);
-    $('rendimiento').textContent = `${Math.round(ms)} ms por análisis`;
+    const porSegundo = imagen === video ? ` · ${(estado.analisis.length / 2).toFixed(0)} análisis/s` : '';
+    $('rendimiento').textContent = `${Math.round(estado.msMedio)} ms por análisis${porSegundo}`;
     if (fuente !== 'demo') registro.anotar(cam, modo, fuente, porClase); // la demo no ensucia el histórico
   } catch (e) {
     console.error('Error en la detección:', e);
@@ -338,12 +369,48 @@ async function inferir(imagen) {
   }
 }
 
-function dibujar() {
-  requestAnimationFrame(dibujar);
-  if (!estado.camara) return;
-  const o = origen();
-  if (!o) return;
+function intervaloInferencia() {
+  return Math.min(INTERVALO_MAX_MS, Math.max(INTERVALO_MIN_MS, estado.msMedio * 1.5));
+}
 
+// Cada fotograma del vídeo se pinta cuando llega (requestVideoFrameCallback), con
+// su tiempo exacto, para que la imagen vaya a ritmo constante y las cajas
+// coincidan con ese fotograma. Si el navegador no lo admite o deja de llamarlo, se
+// pinta en cada refresco de pantalla como antes.
+const fotogramas = {
+  disponible: 'requestVideoFrameCallback' in HTMLVideoElement.prototype,
+  id: null,
+  ultimo: 0, // performance.now() del último aviso de fotograma
+  reprogramado: 0,
+  mediaMs: null, // tiempo de vídeo del último fotograma pintado
+};
+
+function alFotograma(ahora, meta) {
+  fotogramas.id = video.requestVideoFrameCallback(alFotograma);
+  fotogramas.ultimo = performance.now();
+  fotogramas.mediaMs = meta.mediaTime * 1000;
+  if (DEPURAR) depuracion.fotograma(ahora, meta);
+  if (estado.camara && reproductor === stream) {
+    const o = origen();
+    if (o) pintar(o, fotogramas.mediaMs);
+  }
+}
+
+function vigilarFotogramas() {
+  if (!fotogramas.disponible) return;
+  const ahora = performance.now();
+  // Si deja de avisar (cambio de vídeo, pestaña oculta…), se vuelve a pedir como mucho cada segundo.
+  if (ahora - fotogramas.ultimo > 500 && ahora - fotogramas.reprogramado > 1000) {
+    if (fotogramas.id !== null) video.cancelVideoFrameCallback(fotogramas.id);
+    fotogramas.id = video.requestVideoFrameCallback(alFotograma);
+    fotogramas.reprogramado = ahora;
+  }
+}
+
+const usandoFotogramas = () => fotogramas.disponible && performance.now() - fotogramas.ultimo < 250;
+const tiempoFotograma = () => (usandoFotogramas() && fotogramas.mediaMs !== null ? fotogramas.mediaMs : video.currentTime * 1000);
+
+function pintar(o, ahora) {
   if (lienzo.width !== o.ancho || lienzo.height !== o.alto) {
     lienzo.width = o.ancho;
     lienzo.height = o.alto;
@@ -354,10 +421,14 @@ function dibujar() {
   ctx.lineWidth = grosor;
   ctx.font = `600 ${Math.max(11, lienzo.width / 60)}px system-ui, sans-serif`;
   ctx.textBaseline = 'bottom';
-  for (const c of estado.cajas) {
+  for (const c of seguimiento.en(ahora)) {
     const color = COLORES[c.clase] ?? '#fff';
     ctx.strokeStyle = color;
+    // Objeto que no se ha detectado en el último análisis (tapado un momento): discontinua.
+    ctx.setLineDash(c.perdida ? [grosor * 3, grosor * 2] : []);
     ctx.strokeRect(c.x, c.y, c.w, c.h);
+    ctx.setLineDash([]);
+    if (c.perdida) continue; // sin etiqueta: no hay detección nueva que mostrar
     const etiqueta = `${NOMBRES_CLASE[c.clase] ?? c.clase} ${Math.round(c.puntuacion * 100)}%`;
     const ancho = ctx.measureText(etiqueta).width + 8;
     const alto = parseInt(ctx.font.split(' ')[1], 10) + 6;
@@ -368,16 +439,73 @@ function dibujar() {
     ctx.fillText(etiqueta, c.x + 3, y - 2);
   }
 
+}
+
+function bucle() {
+  requestAnimationFrame(bucle);
+  if (!estado.camara) return;
+  const o = origen();
+  if (!o) return;
+
+  if (o.fuente === video) {
+    vigilarFotogramas();
+    if (!usandoFotogramas()) pintar(o, video.currentTime * 1000);
+  } else {
+    pintar(o, null);
+  }
+
   if (!estado.modeloListo || !estado.fuente || estado.ocupado) return;
   if (reproductor === fotos) {
     // Una foto nueva por minuto: se analiza una sola vez.
     if (fotos.version !== estado.versionAnalizada) {
       estado.versionAnalizada = fotos.version;
-      inferir(o.fuente);
+      inferir(o);
     }
-  } else if (!video.paused && performance.now() - estado.ultimaInferencia >= INTERVALO_INFERENCIA_MS) {
-    inferir(o.fuente);
+  } else if (!video.paused && performance.now() - estado.ultimaInferencia >= intervaloInferencia()) {
+    inferir(o);
   }
+}
+
+// ---------------------------------------------------------------- DEPURACIÓN (temporal, solo con ?debug)
+// Cuenta fotogramas que el navegador no llegó a mostrar y «tirones» (huecos de más
+// del doble de lo normal entre fotogramas), y cuántos de ellos ocurrieron mientras
+// se analizaba una imagen: si casi todos coinciden con un análisis, la culpa es de
+// la detección; si no, del vídeo de la cámara.
+const depuracion = {
+  anterior: null,
+  perdidos: 0,
+  tirones: 0,
+  tironesAnalizando: 0,
+  tiempos: [],
+  reiniciar() {
+    Object.assign(this, { anterior: null, perdidos: 0, tirones: 0, tironesAnalizando: 0, tiempos: [] });
+  },
+  fotograma(ahora, meta) {
+    const a = this.anterior;
+    this.anterior = { ahora, mediaTime: meta.mediaTime, presentados: meta.presentedFrames, analizando: estado.ocupado };
+    this.tiempos = [...this.tiempos.filter((x) => ahora - x < 1000), ahora];
+    if (!a || meta.mediaTime <= a.mediaTime) return; // primer fotograma o bucle
+    this.perdidos += Math.max(0, meta.presentedFrames - a.presentados - 1);
+    const esperado = (meta.mediaTime - a.mediaTime) * 1000; // lo que avanzó el vídeo
+    if (ahora - a.ahora > Math.max(50, esperado * 2)) {
+      this.tirones++;
+      if (estado.ocupado || a.analizando) this.tironesAnalizando++;
+    }
+  },
+  mostrar() {
+    const calidad = video.getVideoPlaybackQuality?.();
+    $('depuracion').textContent =
+      `debug · ${this.tiempos.length} fps · perdidos ${this.perdidos}` +
+      ` · tirones ${this.tirones} (${this.tironesAnalizando} analizando)` +
+      ` · descartados por el decodificador ${calidad?.droppedVideoFrames ?? '?'}` +
+      (usandoFotogramas() ? '' : ' · sin requestVideoFrameCallback');
+  },
+};
+if (DEPURAR) {
+  const span = document.createElement('span');
+  span.id = 'depuracion';
+  $('pie').append(span);
+  setInterval(() => depuracion.mostrar(), 500);
 }
 
 // ---------------------------------------------------------------- Arranque
@@ -385,4 +513,4 @@ addEventListener('pagehide', () => registro.guardar());
 document.addEventListener('visibilitychange', () => document.hidden && registro.guardar());
 iniciarVistaRegistro($('registro'), $('abrir-registro'));
 cambiarModo(estado.modo);
-requestAnimationFrame(dibujar);
+requestAnimationFrame(bucle);
