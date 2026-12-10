@@ -72,7 +72,7 @@ function pintarMarcadores(encuadrar) {
     const tipo = tipoDe(cam) === 'foto' ? 'Foto cada minuto' : 'Vídeo en directo';
     const m = L.marker(cam.coords, { icon: icono(cam), title: cam.nombre })
       .bindTooltip(`<b>${cam.nombre}</b><br>${cam.ciudad}<br><small>${tipo}</small>`)
-      .on('click', () => seleccionarCamara(cam))
+      .on('click', () => (estado.camara?.id === cam.id ? cerrarCamara() : seleccionarCamara(cam))) // pulsar la cámara abierta la cierra
       .addTo(capaMarcadores);
     marcadores.set(cam.id, { m, cam });
   }
@@ -205,6 +205,8 @@ function actualizarFlechasDemo() {
 
 function cerrarCamara() {
   const anterior = estado.camara;
+  registro.guardar();
+  estado.cajas = [];
   stream.cerrar();
   fotos.cerrar();
   estado.camara = null;
