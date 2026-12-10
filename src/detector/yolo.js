@@ -1,4 +1,5 @@
-// Pre y post-procesado de YOLOv8 (detección, exportado a ONNX con imgsz=640).
+// Pre y post-procesado de YOLOv8/YOLO11 (detección, exportado a ONNX con imgsz=640;
+// los dos tienen la misma salida [1, 84, 8400]).
 // Reproduce en JS lo que ultralytics hacía en Python: letterbox, decodificar
 // la salida [1, 84, 8400] (4 coordenadas + 80 clases COCO) y NMS.
 

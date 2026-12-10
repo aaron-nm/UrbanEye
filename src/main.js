@@ -16,6 +16,7 @@ const $ = (id) => document.getElementById(id);
 const video = $('video');
 const lienzo = $('lienzo');
 const ctx = lienzo.getContext('2d');
+const respaldo = (modo) => BASE + MODOS[modo].demos[0];
 
 const estado = {
   modo: localStorage.getItem('urbaneye:modo') in MODOS ? localStorage.getItem('urbaneye:modo') : 'vehiculos',
@@ -28,6 +29,7 @@ const estado = {
   ultimaInferencia: 0,
   versionAnalizada: -1, // última foto ya analizada (cámaras de foto)
   modeloListo: false,
+  modeloCargado: null, // { url, backend } del modelo que ya está en el worker
 };
 
 const registro = new Registro();
@@ -99,22 +101,25 @@ async function cambiarModo(modo) {
 
   registro.guardar();
   estado.cajas = [];
-  if (estado.camara?.demo) seleccionarDemo(); // la demo cambia al clip del nuevo modo
+  if (estado.camara?.demo) seleccionarDemo(0); // la demo cambia a los clips del nuevo modo
   else if (estado.camara && !estado.camara.modos.includes(modo)) cerrarCamara();
   pintarMarcadores(true);
   // Si la cámara sigue abierta, el respaldo debe ser el del nuevo modo.
   if (estado.camara && !estado.camara.demo) {
-    reproductor.cambiarRespaldo(BASE + MODOS[modo].respaldo);
+    reproductor.cambiarRespaldo(respaldo(modo));
     refrescarIcono(estado.camara.id);
   }
 
-  estado.modeloListo = false;
   estado.versionAnalizada = -1;
   const m = MODOS[modo];
+  const url = BASE + 'models/' + m.modelo;
+  if (estado.modeloCargado?.url === url) return; // mismo modelo: no hace falta recargarlo
+  estado.modeloListo = false;
   $('estado-modelo').textContent = `Cargando modelo ${m.modelo.replace('.onnx', '')}…`;
   try {
-    const backend = await detector.cargar(BASE + 'models/' + m.modelo, forzarWasm);
+    const backend = await detector.cargar(url, forzarWasm);
     if (estado.modo !== modo) return; // el usuario cambió de modo mientras cargaba
+    estado.modeloCargado = { url, backend };
     estado.modeloListo = true;
     $('estado-modelo').textContent = `Modelo ${m.modelo.replace('.onnx', '')} · ${backend}`;
   } catch (e) {
@@ -146,21 +151,57 @@ function seleccionarCamara(cam) {
   actualizarInfoCamara();
   actualizarContador({});
   reproductor = tipoDe(cam) === 'foto' ? fotos : stream;
-  reproductor.abrir(cam, BASE + MODOS[estado.modo].respaldo);
+  reproductor.abrir(cam, respaldo(estado.modo));
+  actualizarFlechasDemo();
 }
 
 // El vídeo de demostración solo se descarga al pulsar el botón.
-function seleccionarDemo() {
+// Si el modo tiene varios clips, las flechas del visor pasan de uno a otro.
+function seleccionarDemo(indice = 0) {
+  const clips = MODOS[estado.modo].demos;
+  const i = ((indice % clips.length) + clips.length) % clips.length;
   seleccionarCamara({
     id: 'demo',
     demo: true,
+    indice: i,
     nombre: 'Vídeo de demostración',
-    ciudad: 'grabación',
-    url: BASE + MODOS[estado.modo].respaldo,
+    ciudad: clips.length > 1 ? `grabación ${i + 1} de ${clips.length}` : 'grabación',
+    url: BASE + clips[i],
     modos: Object.keys(MODOS),
   });
 }
-$('abrir-demo').addEventListener('click', seleccionarDemo);
+// La demo se abre en una ventana: el visor se mueve dentro mientras dura y, al
+// cerrarla, vuelve a su sitio y se reabre la cámara que se estaba viendo.
+const dialogoDemo = $('demo-dialogo');
+let camaraAntesDeDemo = null;
+$('abrir-demo').addEventListener('click', () => {
+  camaraAntesDeDemo = estado.camara?.demo ? null : estado.camara;
+  $('demo-hueco').append($('visor'));
+  dialogoDemo.showModal();
+  seleccionarDemo(0);
+});
+$('cerrar-demo').addEventListener('click', () => dialogoDemo.close());
+// Pulsar fuera de la ventana (sobre el fondo) también la cierra.
+dialogoDemo.addEventListener('click', (e) => {
+  const r = dialogoDemo.getBoundingClientRect();
+  const fuera = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  if (e.target === dialogoDemo && fuera) dialogoDemo.close(); // el fondo cuenta como el propio dialog
+});
+dialogoDemo.addEventListener('close', () => {
+  $('panel').prepend($('visor'));
+  const anterior = camaraAntesDeDemo;
+  camaraAntesDeDemo = null;
+  if (anterior && anterior.modos.includes(estado.modo)) seleccionarCamara(anterior);
+  else cerrarCamara();
+});
+$('demo-anterior').addEventListener('click', () => seleccionarDemo(estado.camara.indice - 1));
+$('demo-siguiente').addEventListener('click', () => seleccionarDemo(estado.camara.indice + 1));
+
+function actualizarFlechasDemo() {
+  const visibles = !!estado.camara?.demo && MODOS[estado.modo].demos.length > 1;
+  $('demo-anterior').hidden = !visibles;
+  $('demo-siguiente').hidden = !visibles;
+}
 
 function cerrarCamara() {
   const anterior = estado.camara;
@@ -169,7 +210,7 @@ function cerrarCamara() {
   estado.camara = null;
   estado.fuente = null;
   if (anterior) refrescarIcono(anterior.id);
-  for (const id of ['contador', 'estado', 'aviso-respaldo', 'info-camara']) $(id).hidden = true;
+  for (const id of ['contador', 'estado', 'aviso-respaldo', 'info-camara', 'demo-anterior', 'demo-siguiente']) $(id).hidden = true;
   mostrarAviso(null);
   lienzo.hidden = true;
   $('mensaje-inicial').hidden = false;
@@ -275,7 +316,11 @@ async function inferir(imagen) {
   try {
     const bitmap = await createImageBitmap(imagen);
     const m = MODOS[modo];
-    const { cajas, ms } = await detector.detectar(bitmap, m.clases, m.confianza);
+    // Se pide al modelo el umbral más bajo del modo y luego se aplica el de cada clase.
+    const umbral = (clase) => m.umbrales?.[clase] ?? m.confianza;
+    const minimo = Math.min(m.confianza, ...Object.values(m.umbrales ?? {}));
+    const { cajas: todas, ms } = await detector.detectar(bitmap, m.clases, minimo);
+    const cajas = todas.filter((c) => c.puntuacion >= umbral(c.clase));
     // Descartar si mientras tanto cambió la cámara, el modo o la fuente.
     if (cam !== estado.camara || modo !== estado.modo || fuente !== estado.fuente) return;
     estado.cajas = cajas;

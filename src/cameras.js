@@ -64,23 +64,28 @@ export const CAMARAS = [
 ];
 
 // Clases COCO que se cuentan en cada modo y modelo usado.
-// Personas usa yolov8s: en estas cámaras la gente sale pequeña y lejos, y el
-// modelo "s" la detecta bastante mejor que "n" a cambio de pesar más (~45 MB).
+// Los dos modos usan YOLO11s (oficial de Ultralytics, COCO) con los pesos en
+// FP16: 18 MB y las mismas detecciones que en FP32. En los clips de demo detectó
+// 27 motos frente a 2-3 de yolov8n/yolo11n y 16 de yolov8s, con la mitad de tamaño
+// que yolov8s. Como es el mismo archivo, cambiar de modo no lo vuelve a cargar.
 export const MODOS = {
   personas: {
     nombre: 'Personas',
-    modelo: 'yolov8s.onnx',
+    modelo: 'yolo11s-fp16.onnx',
     clases: ['person'],
     confianza: 0.3,
-    respaldo: 'demo/personas.mp4',
+    // Clips del botón Demo; el primero también hace de respaldo si una cámara cae.
+    demos: ['demo/personas-1.mp4', 'demo/personas-2.mp4'],
   },
   vehiculos: {
     nombre: 'Vehículos',
-    modelo: 'yolov8n.onnx',
+    modelo: 'yolo11s-fp16.onnx',
     // Mismo conjunto que `vehiculo_labels` en el detector Flask original.
     clases: ['bicycle', 'car', 'motorcycle', 'bus', 'truck'],
     confianza: 0.35,
-    respaldo: 'demo/vehiculos.mp4',
+    // Motos y bicis suelen verse pequeñas: se aceptan con menos confianza.
+    umbrales: { motorcycle: 0.25, bicycle: 0.25 },
+    demos: ['demo/vehiculos-1.mp4'],
   },
 };
 

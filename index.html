@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="UrbanEye: detección de personas y vehículos con YOLOv8 en cámaras públicas en directo, ejecutada en tu navegador." />
+    <meta name="description" content="UrbanEye: detección de personas y vehículos con YOLO11 en cámaras públicas en directo, ejecutada en tu navegador." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁</text></svg>" />
     <title>UrbanEye</title>
   </head>
@@ -12,7 +12,7 @@
       <div class="marca">
         <span class="logo" aria-hidden="true">👁</span>
         <h1>UrbanEye</h1>
-        <span class="lema">YOLOv8 en tu navegador sobre cámaras públicas en directo</span>
+        <span class="lema">YOLO11 en tu navegador sobre cámaras públicas en directo</span>
       </div>
       <nav class="controles">
         <div class="selector-modo" role="radiogroup" aria-label="Modo de detección">
@@ -39,6 +39,9 @@
             <small id="cargando-nota" hidden></small>
           </div>
 
+          <button type="button" id="demo-anterior" class="flecha-demo" aria-label="Vídeo de demostración anterior" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" id="demo-siguiente" class="flecha-demo" aria-label="Vídeo de demostración siguiente" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+
           <div id="contador" hidden></div>
           <div id="estado" class="insignia" hidden></div>
           <div id="aviso-respaldo" hidden>⚠ Cámara inalcanzable — usando vídeo de respaldo</div>
@@ -55,6 +58,20 @@
         </footer>
       </section>
     </main>
+
+    <!-- Ventana de la demo: el visor se mueve aquí dentro mientras está abierta -->
+    <dialog id="demo-dialogo" aria-labelledby="demo-titulo">
+      <div class="demo-cabecera">
+        <h2 id="demo-titulo">▶ Vídeo de demostración</h2>
+        <div class="selector-modo" role="radiogroup" aria-label="Modo de la demo">
+          <button type="button" data-modo="personas" role="radio">🚶 Personas</button>
+          <button type="button" data-modo="vehiculos" role="radio">🚗 Vehículos</button>
+        </div>
+        <button type="button" id="cerrar-demo" class="cerrar" aria-label="Cerrar la demo">✕</button>
+      </div>
+      <p class="nota">Grabación de ejemplo, por si ahora no hay actividad en las cámaras. Lo que se detecta aquí no se guarda en el registro.</p>
+      <div id="demo-hueco"></div>
+    </dialog>
 
     <dialog id="registro">
       <form method="dialog" class="registro-cabecera">

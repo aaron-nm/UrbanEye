@@ -82,6 +82,30 @@ button.peligro { border-color: #6e2b2b; color: #ffb3ad; }
   pointer-events: none;
 }
 #cargando[hidden] { display: none; }
+
+/* Flechas para cambiar de vídeo de demostración */
+.flecha-demo {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.flecha-demo:hover, .flecha-demo:focus-visible { background: rgba(0, 0, 0, 0.8); }
+.flecha-demo[hidden] { display: none; }
+#demo-anterior { left: 22px; }
+#demo-siguiente { right: 22px; }
 #cargando small { color: var(--tenue); font-size: 0.78rem; max-width: 22rem; text-align: center; }
 #cargando .icono-aviso { display: none; font-size: 2.2rem; color: var(--aviso); line-height: 1; }
 #cargando.aviso .rueda { display: none; }
@@ -228,6 +252,15 @@ dialog {
   padding: 1rem 1.2rem;
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+/* Ventana de la demo: se cierra con ✕, con Esc o pulsando fuera */
+#demo-dialogo { width: min(1100px, 94vw); }
+.demo-cabecera { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.demo-cabecera h2 { margin: 0; font-size: 1.15rem; flex: 1; }
+#demo-dialogo .nota { margin: 0.4rem 0 0.6rem; }
+/* Hueco en 16:9, como los clips, para que las flechas queden sobre los bordes del vídeo */
+#demo-hueco { display: flex; width: min(100%, calc(68vh * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; background: #0a0b0e; border-radius: 8px; }
+#demo-hueco #visor { flex: 1; }
 .registro-cabecera { display: flex; justify-content: space-between; align-items: center; }
 .registro-cabecera h2 { margin: 0; font-size: 1.15rem; }
 .cerrar { padding: 0.2rem 0.6rem; }
