@@ -66,7 +66,13 @@ const LISTA = [
   { id: 'ca-i5-old-town', nombre: { es: 'I-5 al norte de Old Town', en: 'I-5 north of Old Town' }, ciudad: 'San Diego, California', coords: [32.74958, -117.19542], url: caltrans('D11/C009_NB_5_JNO_Old_Town'), modos: V, zonaHoraria: CA },
 ];
 
-export const CAMARAS = LISTA.map((c) => ({ ...c, nombre: typeof c.nombre === 'string' ? c.nombre : c.nombre[idioma] }));
+// `nombre` es un getter: así sigue al idioma si se cambia con la página abierta.
+export const CAMARAS = LISTA.map(({ nombre, ...c }) => ({
+  ...c,
+  get nombre() {
+    return typeof nombre === 'string' ? nombre : nombre[idioma];
+  },
+}));
 
 // Clases COCO que se cuentan en cada modo y modelo usado.
 // Los dos modos usan YOLO11s (oficial de Ultralytics, COCO) con los pesos en
@@ -75,7 +81,9 @@ export const CAMARAS = LISTA.map((c) => ({ ...c, nombre: typeof c.nombre === 'st
 // que yolov8s. Como es el mismo archivo, cambiar de modo no lo vuelve a cargar.
 export const MODOS = {
   personas: {
-    nombre: t('modo.personas'),
+    get nombre() {
+      return t('modo.personas');
+    },
     modelo: 'yolo11s-fp16.onnx',
     clases: ['person'],
     confianza: 0.3,
@@ -83,7 +91,9 @@ export const MODOS = {
     demos: ['demo/personas-1.mp4', 'demo/personas-2.mp4'],
   },
   vehiculos: {
-    nombre: t('modo.vehiculos'),
+    get nombre() {
+      return t('modo.vehiculos');
+    },
     modelo: 'yolo11s-fp16.onnx',
     // Mismo conjunto que `vehiculo_labels` en el detector Flask original.
     clases: ['bicycle', 'car', 'motorcycle', 'bus', 'truck'],
@@ -96,8 +106,11 @@ export const MODOS = {
 
 const CLASES = ['person', 'bicycle', 'car', 'motorcycle', 'bus', 'truck'];
 // Plural para los recuentos («Coches: 3») y singular para la etiqueta de cada caja («Coche 87%»).
-export const NOMBRES_CLASE = Object.fromEntries(CLASES.map((c) => [c, t(`clase.${c}`)]));
-export const NOMBRE_SINGULAR = Object.fromEntries(CLASES.map((c) => [c, t(`clase.uno.${c}`)]));
+// Con getters, para que sigan al idioma activo.
+const traducidas = (prefijo) =>
+  Object.defineProperties({}, Object.fromEntries(CLASES.map((c) => [c, { get: () => t(`${prefijo}${c}`), enumerable: true }])));
+export const NOMBRES_CLASE = traducidas('clase.');
+export const NOMBRE_SINGULAR = traducidas('clase.uno.');
 // Color de cada clase: en las cajas del vídeo y en las tarjetas y la gráfica del registro.
 export const COLORES_CLASE = { person: '#4cff7a', car: '#38bdf8', truck: '#f97316', bus: '#facc15', motorcycle: '#e879f9', bicycle: '#a3e635' };
 

@@ -8,11 +8,20 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁</text></svg>" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>UrbanEye</title>
+    <!-- Mínimo para el primer pintado, antes de que llegue style.css (en dev lo inyecta el JS):
+         fondo oscuro, logo a su tamaño y la página oculta hasta que main.js aplica estilos y
+         textos. Si el JS falla, se muestra a los 3 s. -->
+    <style>
+      html { background: #0f1115; color-scheme: dark; }
+      body { visibility: hidden; animation: mostrar-pagina 0s 3s forwards; }
+      @keyframes mostrar-pagina { to { visibility: visible; } }
+      .logo img { height: 2.8rem; width: auto; }
+    </style>
   </head>
   <body>
     <header class="barra">
       <div class="marca">
-        <span class="logo" aria-hidden="true"><img src="/logo.svg" alt="" onerror="this.replaceWith('👁')" /></span>
+        <span class="logo" aria-hidden="true"><img src="/logo.svg" alt="" width="68" height="45" onerror="this.replaceWith('👁')" /></span>
         <h1>UrbanEye</h1>
       </div>
       <nav class="controles">

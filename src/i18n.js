@@ -1,6 +1,8 @@
 // Idioma de la interfaz: español si el dispositivo está en español; inglés en cualquier otro caso.
-// El botón ES/EN guarda la elección y recarga la página, así que el idioma es fijo mientras
-// la página está abierta y cada módulo puede leer los textos al cargarse.
+// El botón ES/EN guarda la elección y cambia el idioma sin recargar: `idioma` y `LOCALE` son
+// enlaces vivos, así que ningún módulo debe guardar textos traducidos en constantes. Tras el
+// cambio se traduce el HTML estático y se lanza el evento 'cambio-idioma' en window para que
+// cada módulo redibuje lo que haya pintado (marcadores, avisos, contador, registro…).
 
 const CLAVE = 'urbaneye:idioma';
 
@@ -13,12 +15,17 @@ function detectar() {
   return preferidos.some((l) => l?.toLowerCase().startsWith('es')) ? 'es' : 'en';
 }
 
-export const idioma = detectar();
-export const LOCALE = idioma === 'es' ? 'es-ES' : 'en-US';
+const localeDe = (i) => (i === 'es' ? 'es-ES' : 'en-US');
+export let idioma = detectar();
+export let LOCALE = localeDe(idioma);
 
 export function cambiarIdioma(nuevo) {
+  if (nuevo === idioma) return;
   localStorage.setItem(CLAVE, nuevo);
-  location.reload();
+  idioma = nuevo;
+  LOCALE = localeDe(nuevo);
+  aplicarHTML();
+  window.dispatchEvent(new Event('cambio-idioma'));
 }
 
 const TEXTOS = {

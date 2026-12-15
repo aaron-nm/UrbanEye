@@ -17,13 +17,14 @@ const camaraDe = (id) => CAMARAS.find((c) => c.id === id);
 const formatos = new Map();
 /** Fecha (AAAA-MM-DD), hora (0-23), hh:mm y día de la semana del minuto en la zona de la cámara. */
 function horaLocal(minuto, zona) {
-  if (!formatos.has(zona)) {
+  const clave = `${LOCALE}|${zona}`; // con el idioma: puede cambiar con la página abierta
+  if (!formatos.has(clave)) {
     formatos.set(
-      zona,
+      clave,
       new Intl.DateTimeFormat(LOCALE, { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'long' }),
     );
   }
-  const p = Object.fromEntries(formatos.get(zona).formatToParts(minuto).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(formatos.get(clave).formatToParts(minuto).map((x) => [x.type, x.value]));
   const corta = idioma === 'es' ? `${p.day}/${p.month}` : `${p.month}/${p.day}`;
   return { fecha: `${p.year}-${p.month}-${p.day}`, corta, hora: +p.hour, hhmm: `${p.hour}:${p.minute}`, dia: p.weekday };
 }
@@ -120,7 +121,14 @@ function horaPunta(perfil) {
 }
 
 // ---------------------------------------------------------------- Formato
-const numero = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+// Formato de números del idioma activo; se rehace si cambia el idioma.
+let formatoNumero = { locale: null, formato: null };
+const numero = {
+  format(v) {
+    if (formatoNumero.locale !== LOCALE) formatoNumero = { locale: LOCALE, formato: new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }) };
+    return formatoNumero.formato.format(v);
+  },
+};
 const fmt = (v) => (v === null || v === undefined ? '—' : numero.format(v));
 const duracion = (s) => {
   const min = Math.round(s / 60);
@@ -314,6 +322,12 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
   });
 
   botonAbrir.addEventListener('click', abrir);
+  // Por si el idioma cambia con el registro abierto: se vuelve a pintar todo con los mismos datos.
+  addEventListener('cambio-idioma', () => {
+    if (!dialogo.open) return;
+    rellenarCamaras();
+    pintar();
+  });
   selModo.addEventListener('change', () => {
     selCamara.value = '';
     rellenarCamaras();

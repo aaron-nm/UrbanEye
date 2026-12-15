@@ -12,6 +12,8 @@ import { Seguimiento, fusionarDuplicados } from './seguimiento.js';
 import { TAMANO } from './detector/yolo.js';
 
 aplicarHTML(); // textos de index.html en el idioma del dispositivo, antes de nada
+// index.html oculta la página hasta aquí: los CSS de arriba ya están aplicados y los textos traducidos.
+document.body.style.visibility = 'visible';
 
 const BASE = import.meta.env.BASE_URL;
 // Unos 3 análisis por segundo bastan: entre uno y otro, el seguimiento mueve las
@@ -43,6 +45,8 @@ const estado = {
   versionAnalizada: -1, // última foto ya analizada (cámaras de foto)
   modeloListo: false,
   modeloCargado: null, // { url, backend } del modelo que ya está en el worker
+  estadoStream: null, // último estado del stream ('cargando', 'directo'…), para repintar sus textos
+  porSegundo: undefined, // análisis por segundo del vídeo (null en fotos; undefined si aún no hay)
 };
 
 const registro = new Registro();
@@ -99,9 +103,11 @@ function refrescarIcono(camId) {
 
 // Leyenda de los dos tipos de cámara.
 const leyenda = L.control({ position: 'bottomleft' });
+const pintarLeyenda = (div) =>
+  (div.innerHTML = `<span><i class="pin video">${SVG.video}</i> ${t('mapa.video')}</span><span><i class="pin foto">${SVG.foto}</i> ${t('mapa.foto')}</span>`);
 leyenda.onAdd = () => {
   const div = L.DomUtil.create('div', 'leyenda');
-  div.innerHTML = `<span><i class="pin video">${SVG.video}</i> ${t('mapa.video')}</span><span><i class="pin foto">${SVG.foto}</i> ${t('mapa.foto')}</span>`;
+  pintarLeyenda(div);
   return div;
 };
 leyenda.addTo(mapa);
@@ -124,17 +130,24 @@ async function cambiarModo(modo) {
   const url = BASE + 'models/' + m.modelo;
   if (estado.modeloCargado?.url === url) return; // mismo modelo: no hace falta recargarlo
   estado.modeloListo = false;
-  $('estado-modelo').textContent = t('modelo.cargandoNombre', { nombre: m.modelo.replace('.onnx', '') });
+  mostrarEstadoModelo('modelo.cargandoNombre', { nombre: m.modelo.replace('.onnx', '') });
   try {
     const backend = await detector.cargar(url, forzarWasm);
     if (estado.modo !== modo) return; // el usuario cambió de modo mientras cargaba
     estado.modeloCargado = { url, backend };
     estado.modeloListo = true;
-    $('estado-modelo').textContent = t('modelo.listo', { nombre: m.modelo.replace('.onnx', ''), backend });
+    mostrarEstadoModelo('modelo.listo', { nombre: m.modelo.replace('.onnx', ''), backend });
   } catch (e) {
     console.error(e);
-    $('estado-modelo').textContent = t('modelo.error', { error: e.message });
+    mostrarEstadoModelo('modelo.error', { error: e.message });
   }
+}
+
+// Se guarda la clave y no el texto, para poder traducirlo si cambia el idioma.
+let mensajeModelo = null;
+function mostrarEstadoModelo(clave, params) {
+  mensajeModelo = { clave, params };
+  $('estado-modelo').textContent = t(clave, params);
 }
 
 document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => b.dataset.modo !== estado.modo && cambiarModo(b.dataset.modo)));
@@ -174,8 +187,13 @@ function seleccionarDemo(indice = 0) {
     id: 'demo',
     demo: true,
     indice: i,
-    nombre: t('demo.nombre'),
-    ciudad: clips.length > 1 ? t('demo.grabacionN', { i: i + 1, n: clips.length }) : t('demo.grabacion'),
+    // Getters: siguen al idioma si se cambia con la demo abierta.
+    get nombre() {
+      return t('demo.nombre');
+    },
+    get ciudad() {
+      return clips.length > 1 ? t('demo.grabacionN', { i: i + 1, n: clips.length }) : t('demo.grabacion');
+    },
     url: BASE + clips[i],
     modos: Object.keys(MODOS),
   });
@@ -266,8 +284,19 @@ function actualizarInfoCamara() {
 setInterval(actualizarInfoCamara, 30_000);
 
 function alCambiarEstadoStream(e) {
-  const cam = estado.camara;
-  const esDemo = !!cam?.demo;
+  estado.estadoStream = e;
+  pintarEstadoStream(e);
+
+  const fuente = { directo: estado.camara?.demo ? 'demo' : 'directo', foto: 'directo' }[e] ?? null;
+  if (estado.fuente && estado.fuente !== fuente) registro.guardar();
+  estado.fuente = fuente;
+  seguimiento.reiniciar();
+  if (e === 'foto') actualizarInfoCamara();
+}
+
+// Insignia y aviso central de un estado del stream (también se repinta al cambiar de idioma).
+function pintarEstadoStream(e) {
+  const esDemo = !!estado.camara?.demo;
 
   // Arriba a la derecha: solo qué se está viendo (directo, foto o demo), nunca avisos de conexión.
   const insignia = $('estado');
@@ -284,16 +313,12 @@ function alCambiarEstadoStream(e) {
   else if (e === 'sin-senal' && esDemo) mostrarAviso('aviso', t('aviso.demoNoDisponible'));
   else if (e === 'sin-senal') mostrarAviso('aviso', t('aviso.sinSenal'), t('aviso.sinSenalNota'));
   else mostrarAviso(null);
-
-  const fuente = { directo: esDemo ? 'demo' : 'directo', foto: 'directo' }[e] ?? null;
-  if (estado.fuente && estado.fuente !== fuente) registro.guardar();
-  estado.fuente = fuente;
-  seguimiento.reiniciar();
-  if (e === 'foto') actualizarInfoCamara();
 }
 
 // ---------------------------------------------------------------- Detección y dibujo
+let ultimoPorClase = {};
 function actualizarContador(porClase) {
+  ultimoPorClase = porClase;
   const m = MODOS[estado.modo];
   const total = Object.values(porClase).reduce((a, b) => a + b, 0);
   const detalle =
@@ -301,6 +326,13 @@ function actualizarContador(porClase) {
       ? `<small>${m.clases.map((c) => `${NOMBRES_CLASE[c]}: ${porClase[c] ?? 0}`).join(' · ')}</small>`
       : '';
   $('contador').innerHTML = `${t(`contador.${estado.modo}`, { n: total })}${detalle}`;
+}
+
+// Pie: ms por análisis y, en vídeo, análisis por segundo. Vacío hasta el primer análisis.
+function actualizarRendimiento() {
+  if (estado.porSegundo === undefined) return;
+  const porSegundo = estado.porSegundo === null ? '' : t('rendimiento.porSegundo', { n: estado.porSegundo.toFixed(0) });
+  $('rendimiento').textContent = t('rendimiento.ms', { ms: Math.round(estado.msMedio) }) + porSegundo;
 }
 
 // Lo que hay que dibujar y analizar: la foto actual o el fotograma del vídeo.
@@ -351,8 +383,8 @@ async function inferir(o) {
     const porClase = Object.fromEntries(m.clases.map((c) => [c, 0]));
     for (const c of cajas) porClase[c.clase]++;
     actualizarContador(porClase);
-    const porSegundo = imagen === video ? t('rendimiento.porSegundo', { n: (estado.analisis.length / 2).toFixed(0) }) : '';
-    $('rendimiento').textContent = t('rendimiento.ms', { ms: Math.round(estado.msMedio) }) + porSegundo;
+    estado.porSegundo = imagen === video ? estado.analisis.length / 2 : null;
+    actualizarRendimiento();
     // La demo no ensucia el histórico.
     if (fuente !== 'demo') registro.anotar(cam, modo, porClase, nuevos, tipoDe(cam) === 'foto');
   } catch (e) {
@@ -510,9 +542,20 @@ favicon.src = `${BASE}favicon.svg`;
 addEventListener('pagehide', () => registro.guardar());
 document.addEventListener('visibilitychange', () => document.hidden && registro.guardar());
 iniciarVistaRegistro($('registro'), $('abrir-registro'), () => estado.modo);
-$('cambiar-idioma').addEventListener('click', () => {
-  registro.guardar(); // la recarga no debe perder el minuto en curso
-  cambiarIdioma(idioma === 'es' ? 'en' : 'es');
+// Cambiar de idioma no recarga: cámara, modelo y registro siguen igual y solo se
+// vuelven a escribir los textos que ya estaban en pantalla.
+$('cambiar-idioma').addEventListener('click', () => cambiarIdioma(idioma === 'es' ? 'en' : 'es'));
+addEventListener('cambio-idioma', () => {
+  pintarMarcadores(false);
+  const divLeyenda = leyenda.getContainer();
+  if (divLeyenda) pintarLeyenda(divLeyenda);
+  if (mensajeModelo) $('estado-modelo').textContent = t(mensajeModelo.clave, mensajeModelo.params);
+  actualizarRendimiento();
+  if (estado.camara) {
+    actualizarInfoCamara();
+    actualizarContador(ultimoPorClase);
+    if (estado.estadoStream) pintarEstadoStream(estado.estadoStream);
+  }
 });
 cambiarModo(estado.modo);
 requestAnimationFrame(bucle);
