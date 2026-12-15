@@ -4,16 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="UrbanEye: detección de personas y vehículos con YOLO11 en cámaras públicas en directo, ejecutada en tu navegador." />
+    <!-- Emoji provisional: main.js lo cambia por favicon.svg en cuanto carga. -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁</text></svg>" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>UrbanEye</title>
   </head>
   <body>
     <header class="barra">
       <div class="marca">
-        <span class="logo" aria-hidden="true">👁</span>
-        <h1>UrbanEye</h1>
-        <span class="lema">YOLO11 en tu navegador sobre cámaras públicas en directo</span>
-      </div>
+        <span class="logo" aria-hidden="true"><img src="/logo.svg" alt="" onerror="this.replaceWith('👁')" /></span>
+        <h1>UrbanEye</h1>      </div>
       <nav class="controles">
         <div class="selector-modo" role="radiogroup" aria-label="Modo de detección">
           <button type="button" data-modo="personas" role="radio">🚶 Personas</button>

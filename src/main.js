@@ -501,6 +501,11 @@ if (DEPURAR) {
 }
 
 // ---------------------------------------------------------------- Arranque
+// El favicon empieza siendo el emoji de index.html y solo pasa a favicon.svg si
+// carga: así, si falta el archivo, la pestaña no se queda sin icono.
+const favicon = new Image();
+favicon.onload = () => (document.querySelector('link[rel="icon"]').href = favicon.src);
+favicon.src = `${BASE}favicon.svg`;
 addEventListener('pagehide', () => registro.guardar());
 document.addEventListener('visibilitychange', () => document.hidden && registro.guardar());
 iniciarVistaRegistro($('registro'), $('abrir-registro'));

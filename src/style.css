@@ -46,7 +46,7 @@ body {
 }
 .marca {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.6rem;
 }
 .marca h1 {
@@ -55,11 +55,13 @@ body {
   letter-spacing: 0.02em;
 }
 .logo {
-  font-size: 1.3rem;
+  font-size: 1.3rem; /* para el emoji de reserva si logo.svg no carga */
+  line-height: 1;
 }
-.lema {
-  color: var(--tenue);
-  font-size: 0.85rem;
+.logo img {
+  display: block;
+  height: 2.8rem;
+  width: auto;
 }
 .controles {
   display: flex;
@@ -570,10 +572,5 @@ td.respaldo {
   }
   #panel #mensaje-inicial p {
     font-size: 1rem;
-  }
-}
-@media (max-width: 800px) {
-  .lema {
-    display: none;
   }
 }

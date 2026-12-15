@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 3473 3425" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;">
+    <g transform="matrix(2.113877,0,0,2.113877,-1972.304607,-7219.394802)">
+        <g transform="matrix(0.646873,-0,0,0.646873,589.044261,2510.137802)">
+            <g transform="matrix(1.825182,0,-0,1.825182,-2200.851745,-2187.879854)">
+                <g transform="matrix(6.867753,0,0,6.867753,-9366.540216,-13859.622435)">
+                    <circle cx="1683.151" cy="2404.136" r="41.645" style="fill:white;"/>
+                </g>
+                <g id="Brillo" transform="matrix(1.30219,-0,0,1.30219,-230.636433,-711.027657)">
+                    <circle cx="1683.151" cy="2404.136" r="41.645" style="fill:white;"/>
+                </g>
+            </g>
+            <g transform="matrix(-1,-0,0,-1.240152,3603.261859,5938.109388)">
+                <path d="M577.47,2651.392C577.47,2651.392 972.817,2028.451 1743.511,2011.309C2631.764,1991.552 3025.792,2651.392 3025.792,2651.392" style="fill:none;stroke:white;stroke-width:81.15px;"/>
+            </g>
+            <g transform="matrix(1,0,0,1.240152,0,-636.736399)">
+                <path d="M577.47,2651.392C577.47,2651.392 972.817,2028.451 1743.511,2011.309C2631.764,1991.552 3025.792,2651.392 3025.792,2651.392" style="fill:none;stroke:white;stroke-width:81.15px;"/>
+            </g>
+        </g>
+    </g>
+</svg>
