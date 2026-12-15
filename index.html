@@ -13,19 +13,22 @@
     <header class="barra">
       <div class="marca">
         <span class="logo" aria-hidden="true"><img src="/logo.svg" alt="" onerror="this.replaceWith('👁')" /></span>
-        <h1>UrbanEye</h1>      </div>
+        <h1>UrbanEye</h1>
+      </div>
       <nav class="controles">
-        <div class="selector-modo" role="radiogroup" aria-label="Modo de detección">
-          <button type="button" data-modo="personas" role="radio">🚶 Personas</button>
-          <button type="button" data-modo="vehiculos" role="radio">🚗 Vehículos</button>
+        <div class="selector-modo" role="radiogroup" aria-label="Modo de detección" data-i18n-aria="modo.grupo">
+          <button type="button" data-modo="personas" role="radio" data-i18n="modo.boton.personas">🚶 Personas</button>
+          <button type="button" data-modo="vehiculos" role="radio" data-i18n="modo.boton.vehiculos">🚗 Vehículos</button>
         </div>
-        <button type="button" id="abrir-demo" class="boton-secundario" title="Vídeo grabado, por si no hay actividad en las cámaras">▶ Demo</button>
-        <button type="button" id="abrir-registro" class="boton-secundario">📊 Registro</button>
+        <button type="button" id="abrir-demo" class="boton-secundario" title="Vídeo grabado, por si no hay actividad en las cámaras" data-i18n="demo.boton" data-i18n-title="demo.boton.title">▶ Demo</button>
+        <button type="button" id="abrir-registro" class="boton-secundario" data-i18n="registro.boton">📊 Registro</button>
       </nav>
+      <!-- En PC va al final de la barra; en móvil sube a la fila del logo (ver style.css) -->
+      <button type="button" id="cambiar-idioma" class="boton-secundario" aria-label="Switch to English" data-i18n="idioma.boton" data-i18n-aria="idioma.aria">EN</button>
     </header>
 
     <main class="contenedor">
-      <div id="mapa" aria-label="Mapa de cámaras"></div>
+      <div id="mapa" aria-label="Mapa de cámaras" data-i18n-aria="mapa.aria"></div>
 
       <section id="panel" aria-live="polite">
         <div id="visor">
@@ -35,24 +38,24 @@
           <div id="cargando" role="status" hidden>
             <div class="rueda" aria-hidden="true"></div>
             <div class="icono-aviso" aria-hidden="true">⚠</div>
-            <span id="cargando-texto">Conectando…</span>
+            <span id="cargando-texto" data-i18n="aviso.conectando">Conectando…</span>
             <small id="cargando-nota" hidden></small>
           </div>
 
-          <button type="button" id="demo-anterior" class="flecha-demo" aria-label="Vídeo de demostración anterior" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <button type="button" id="demo-siguiente" class="flecha-demo" aria-label="Vídeo de demostración siguiente" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" id="demo-anterior" class="flecha-demo" aria-label="Vídeo de demostración anterior" data-i18n-aria="demo.anterior" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" id="demo-siguiente" class="flecha-demo" aria-label="Vídeo de demostración siguiente" data-i18n-aria="demo.siguiente" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 
           <div id="contador" hidden></div>
           <div id="estado" class="insignia" hidden></div>
           <div id="info-camara" hidden></div>
 
           <div id="mensaje-inicial">
-            <p>Selecciona una cámara en el mapa para analizarla en vivo</p>
-            <small>La detección se ejecuta en tu dispositivo: ninguna imagen sale de tu navegador.</small>
+            <p data-i18n="inicio.titulo">Selecciona una cámara en el mapa para analizarla en vivo</p>
+            <small data-i18n="inicio.nota">La detección se ejecuta en tu dispositivo: ninguna imagen sale de tu navegador.</small>
           </div>
         </div>
         <footer id="pie">
-          <span id="estado-modelo">Cargando modelo…</span>
+          <span id="estado-modelo" data-i18n="modelo.cargando">Cargando modelo…</span>
           <span id="rendimiento"></span>
         </footer>
       </section>
@@ -61,41 +64,58 @@
     <!-- Ventana de la demo: el visor se mueve aquí dentro mientras está abierta -->
     <dialog id="demo-dialogo" aria-labelledby="demo-titulo">
       <div class="demo-cabecera">
-        <h2 id="demo-titulo">▶ Vídeo de demostración</h2>
-        <div class="selector-modo" role="radiogroup" aria-label="Modo de la demo">
-          <button type="button" data-modo="personas" role="radio">🚶 Personas</button>
-          <button type="button" data-modo="vehiculos" role="radio">🚗 Vehículos</button>
+        <h2 id="demo-titulo" data-i18n="demo.titulo">▶ Vídeo de demostración</h2>
+        <div class="selector-modo" role="radiogroup" aria-label="Modo de la demo" data-i18n-aria="demo.grupo">
+          <button type="button" data-modo="personas" role="radio" data-i18n="modo.boton.personas">🚶 Personas</button>
+          <button type="button" data-modo="vehiculos" role="radio" data-i18n="modo.boton.vehiculos">🚗 Vehículos</button>
         </div>
-        <button type="button" id="cerrar-demo" class="cerrar" aria-label="Cerrar la demo">✕</button>
+        <button type="button" id="cerrar-demo" class="cerrar" aria-label="Cerrar la demo" data-i18n-aria="demo.cerrar">✕</button>
       </div>
-      <p class="nota">Grabación de ejemplo, por si ahora no hay actividad en las cámaras. Lo que se detecta aquí no se guarda en el registro.</p>
+      <p class="nota" data-i18n="demo.nota">Grabación de ejemplo, por si ahora no hay actividad en las cámaras. Lo que se detecta aquí no se guarda en el registro.</p>
       <div id="demo-hueco"></div>
     </dialog>
 
     <dialog id="registro">
-      <form method="dialog" class="registro-cabecera">
-        <h2>Registro de detecciones</h2>
-        <button class="cerrar" aria-label="Cerrar">✕</button>
-      </form>
-      <p class="nota">
-        Guardado solo en este navegador (IndexedDB), agrupado por minuto y durante 7 días.
-      </p>
-      <div class="registro-filtros">
-        <label>Cámara <select id="filtro-camara"></select></label>
-        <span id="resumen-registro"></span>
-      </div>
-      <canvas id="grafica" width="760" height="220"></canvas>
-      <div class="tabla-contenedor">
-        <table>
-          <thead>
-            <tr><th>Hora (local)</th><th>Cámara</th><th>Modo</th><th>Fuente</th><th>Media</th><th>Máx.</th><th>Detalle</th></tr>
-          </thead>
-          <tbody id="tabla-registro"></tbody>
-        </table>
+      <header class="registro-cabecera">
+        <h2 data-i18n="registro.titulo">Registro de detecciones</h2>
+        <div class="registro-filtros">
+          <label><span data-i18n="registro.modo">Modo</span> <select id="filtro-modo"><option value="vehiculos" data-i18n="modo.vehiculos">Vehículos</option><option value="personas" data-i18n="modo.personas">Personas</option></select></label>
+          <label><span data-i18n="registro.camara">Cámara</span> <select id="filtro-camara"></select></label>
+        </div>
+        <form method="dialog"><button class="cerrar" aria-label="Cerrar" data-i18n-aria="registro.cerrar">✕</button></form>
+      </header>
+      <details class="registro-ayuda">
+        <summary data-i18n="registro.ayuda">¿Qué significa cada dato?</summary>
+        <p class="nota" data-i18n-html="registro.nota">
+          Guardado solo en este navegador (IndexedDB) durante 7 días. Un <strong>paso</strong> es un objeto seguido durante
+          al menos dos análisis y contado una vez (es aproximado; las cámaras de foto no tienen pasos). La
+          <strong>ocupación</strong> es cuántos había a la vez. Las horas son las locales de cada cámara.
+        </p>
+      </details>
+      <p id="resumen-registro" class="registro-vacio" hidden></p>
+      <!-- PC: cámaras a la izquierda y el resto a la derecha. Móvil: una columna (cifras, gráfica, cámaras, detalle). -->
+      <div class="registro-cuerpo">
+        <section class="registro-camaras">
+          <h3 data-i18n="registro.porCamara">Por cámara</h3>
+          <div id="lista-camaras"></div>
+        </section>
+        <div class="registro-principal">
+          <div id="cifras" class="cifras"></div>
+          <section class="bloque-grafica">
+            <h3 id="titulo-grafica"></h3>
+            <p id="grafica-info" class="nota"></p>
+            <canvas id="grafica"></canvas>
+            <div id="leyenda-grafica" class="leyenda-grafica"></div>
+          </section>
+          <details class="detalle-horas">
+            <summary id="detalle-resumen"></summary>
+            <div id="detalle-horas"></div>
+          </details>
+        </div>
       </div>
       <div class="registro-acciones">
-        <button type="button" id="exportar-csv">⬇ Exportar CSV</button>
-        <button type="button" id="borrar-registro" class="peligro">🗑 Borrar registro</button>
+        <button type="button" id="exportar-csv" data-i18n="registro.exportar">⬇ Exportar CSV</button>
+        <button type="button" id="borrar-registro" class="peligro" data-i18n="registro.borrar">🗑 Borrar registro</button>
       </div>
     </dialog>
 

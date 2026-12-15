@@ -37,6 +37,7 @@ const MOSTRAR_PERDIDA_MS = 700; // tiempo que se sigue dibujando una pista sin d
 const OLVIDAR_MS = 1200; // tiempo tras el que se olvida
 const EXTRAPOLACION_MAX = 1.5; // intervalos máximos de extrapolación de una pista visible
 const SOLAPE_DUPLICADO = 0.6; // dos cajas del mismo grupo que se solapan tanto son el mismo objeto
+const CONFIRMAR = 2; // análisis en que hay que ver una pista para contarla como un objeto que pasa
 
 const centro = (c) => [c.x + c.w / 2, c.y + c.h / 2];
 
@@ -95,8 +96,14 @@ export class Seguimiento {
     return { x: p.x + p.vx * dt, y: p.y + p.vy * dt, w: p.w, h: p.h };
   }
 
-  /** Incorpora las detecciones de un análisis hecho sobre el fotograma del instante t (ms de vídeo, o null en fotos). */
+  /**
+   * Incorpora las detecciones de un análisis hecho sobre el fotograma del instante t (ms de vídeo, o null en fotos).
+   * Devuelve la clase de cada pista que se acaba de confirmar (vista en CONFIRMAR análisis): cada
+   * objeto seguido se cuenta una sola vez. Se exige más de un análisis para no contar falsos
+   * positivos sueltos. En las fotos no hay continuidad, así que nunca se cuenta nada.
+   */
   actualizar(detecciones, t) {
+    const nuevos = [];
     if (t === null || this.t === null || t < this.t) {
       // Sin tiempo (fotos), primer análisis o vídeo hacia atrás (bucle): sin continuidad.
       this.pistas = [];
@@ -131,7 +138,12 @@ export class Seguimiento {
       if (pistaUsada.has(ip) || deteccionUsada.has(id)) continue;
       pistaUsada.add(ip);
       deteccionUsada.add(id);
-      this._actualizarPista(this.pistas[ip], detecciones[id], t, distancia);
+      const p = this.pistas[ip];
+      this._actualizarPista(p, detecciones[id], t, distancia);
+      if (!p.contada && p.vista >= CONFIRMAR) {
+        p.contada = true;
+        nuevos.push(p.clase);
+      }
     }
 
     // Las detecciones sin pareja empiezan una pista nueva.
@@ -151,6 +163,7 @@ export class Seguimiento {
     });
 
     this.t = t;
+    return nuevos;
   }
 
   _actualizarPista(p, d, t, distancia) {

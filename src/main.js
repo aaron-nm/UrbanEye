@@ -1,7 +1,8 @@
 import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
-import { camarasDelModo, MODOS, NOMBRES_CLASE, tipoDe } from './cameras.js';
+import { camarasDelModo, COLORES_CLASE, MODOS, NOMBRES_CLASE, NOMBRE_SINGULAR, tipoDe } from './cameras.js';
+import { idioma, LOCALE, t, aplicarHTML, cambiarIdioma } from './i18n.js';
 import { Stream } from './stream.js';
 import { FotoStream } from './foto.js';
 import { Detector } from './detector/index.js';
@@ -9,6 +10,8 @@ import { Registro } from './db.js';
 import { iniciarVistaRegistro } from './registro-ui.js';
 import { Seguimiento, fusionarDuplicados } from './seguimiento.js';
 import { TAMANO } from './detector/yolo.js';
+
+aplicarHTML(); // textos de index.html en el idioma del dispositivo, antes de nada
 
 const BASE = import.meta.env.BASE_URL;
 // Unos 3 análisis por segundo bastan: entre uno y otro, el seguimiento mueve las
@@ -79,7 +82,7 @@ function pintarMarcadores(encuadrar) {
   marcadores.clear();
   const camaras = camarasDelModo(estado.modo);
   for (const cam of camaras) {
-    const tipo = tipoDe(cam) === 'foto' ? 'Foto cada minuto' : 'Vídeo en directo';
+    const tipo = t(tipoDe(cam) === 'foto' ? 'mapa.foto' : 'mapa.video');
     const m = L.marker(cam.coords, { icon: icono(cam), title: cam.nombre })
       .bindTooltip(`<b>${cam.nombre}</b><br>${cam.ciudad}<br><small>${tipo}</small>`)
       .on('click', () => (estado.camara?.id === cam.id ? cerrarCamara() : seleccionarCamara(cam))) // pulsar la cámara abierta la cierra
@@ -98,7 +101,7 @@ function refrescarIcono(camId) {
 const leyenda = L.control({ position: 'bottomleft' });
 leyenda.onAdd = () => {
   const div = L.DomUtil.create('div', 'leyenda');
-  div.innerHTML = `<span><i class="pin video">${SVG.video}</i> Vídeo en directo</span><span><i class="pin foto">${SVG.foto}</i> Foto cada minuto</span>`;
+  div.innerHTML = `<span><i class="pin video">${SVG.video}</i> ${t('mapa.video')}</span><span><i class="pin foto">${SVG.foto}</i> ${t('mapa.foto')}</span>`;
   return div;
 };
 leyenda.addTo(mapa);
@@ -121,16 +124,16 @@ async function cambiarModo(modo) {
   const url = BASE + 'models/' + m.modelo;
   if (estado.modeloCargado?.url === url) return; // mismo modelo: no hace falta recargarlo
   estado.modeloListo = false;
-  $('estado-modelo').textContent = `Cargando modelo ${m.modelo.replace('.onnx', '')}…`;
+  $('estado-modelo').textContent = t('modelo.cargandoNombre', { nombre: m.modelo.replace('.onnx', '') });
   try {
     const backend = await detector.cargar(url, forzarWasm);
     if (estado.modo !== modo) return; // el usuario cambió de modo mientras cargaba
     estado.modeloCargado = { url, backend };
     estado.modeloListo = true;
-    $('estado-modelo').textContent = `Modelo ${m.modelo.replace('.onnx', '')} · ${backend}`;
+    $('estado-modelo').textContent = t('modelo.listo', { nombre: m.modelo.replace('.onnx', ''), backend });
   } catch (e) {
     console.error(e);
-    $('estado-modelo').textContent = `No se pudo cargar el modelo: ${e.message}`;
+    $('estado-modelo').textContent = t('modelo.error', { error: e.message });
   }
 }
 
@@ -171,8 +174,8 @@ function seleccionarDemo(indice = 0) {
     id: 'demo',
     demo: true,
     indice: i,
-    nombre: 'Vídeo de demostración',
-    ciudad: clips.length > 1 ? `grabación ${i + 1} de ${clips.length}` : 'grabación',
+    nombre: t('demo.nombre'),
+    ciudad: clips.length > 1 ? t('demo.grabacionN', { i: i + 1, n: clips.length }) : t('demo.grabacion'),
     url: BASE + clips[i],
     modos: Object.keys(MODOS),
   });
@@ -256,9 +259,9 @@ function actualizarInfoCamara() {
     $('info-camara').innerHTML = `<b>${cam.nombre}</b> <span>· ${cam.ciudad}</span>`;
     return;
   }
-  const formato = (d) => new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: cam.zonaHoraria }).format(d);
-  const extra = reproductor === fotos && fotos.hora ? ` · foto de las ${formato(fotos.hora)}` : '';
-  $('info-camara').innerHTML = `<b>${cam.nombre}</b> · ${cam.ciudad} <span>· hora local ${formato(new Date())}${extra}</span>`;
+  const formato = (d) => new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: cam.zonaHoraria }).format(d);
+  const extra = reproductor === fotos && fotos.hora ? ` · ${t('camara.fotoDeLas', { hora: formato(fotos.hora) })}` : '';
+  $('info-camara').innerHTML = `<b>${cam.nombre}</b> · ${cam.ciudad} <span>· ${t('camara.horaLocal', { hora: formato(new Date()) })}${extra}</span>`;
 }
 setInterval(actualizarInfoCamara, 30_000);
 
@@ -269,18 +272,17 @@ function alCambiarEstadoStream(e) {
   // Arriba a la derecha: solo qué se está viendo (directo, foto o demo), nunca avisos de conexión.
   const insignia = $('estado');
   const textoInsignia = esDemo
-    ? { directo: '▶ DEMO · grabación', reconectando: '▶ DEMO · grabación' }[e]
-    : { directo: '● EN DIRECTO', foto: '⚠ Esta cámara solo envía una imagen por minuto' }[e];
+    ? { directo: t('insignia.demo'), reconectando: t('insignia.demo') }[e]
+    : { directo: t('insignia.directo'), foto: t('insignia.foto') }[e];
   insignia.hidden = !textoInsignia;
   insignia.className = `insignia ${esDemo ? 'demo' : e}`;
   insignia.textContent = textoInsignia ?? '';
 
   // En el centro: carga y pérdidas de conexión.
-  if (e === 'cargando') mostrarAviso('carga', esDemo ? 'Cargando vídeo de demostración…' : 'Conectando con la cámara…');
-  else if (e === 'reconectando') mostrarAviso('carga', 'Señal perdida · reconectando…');
-  else if (e === 'sin-senal' && esDemo) mostrarAviso('aviso', 'Vídeo de demostración no disponible');
-  else if (e === 'sin-senal')
-    mostrarAviso('aviso', 'Se ha perdido la conexión con la cámara', 'Es habitual en cámaras públicas. Se reintentará automáticamente.');
+  if (e === 'cargando') mostrarAviso('carga', t(esDemo ? 'aviso.cargandoDemo' : 'aviso.conectandoCamara'));
+  else if (e === 'reconectando') mostrarAviso('carga', t('aviso.reconectando'));
+  else if (e === 'sin-senal' && esDemo) mostrarAviso('aviso', t('aviso.demoNoDisponible'));
+  else if (e === 'sin-senal') mostrarAviso('aviso', t('aviso.sinSenal'), t('aviso.sinSenalNota'));
   else mostrarAviso(null);
 
   const fuente = { directo: esDemo ? 'demo' : 'directo', foto: 'directo' }[e] ?? null;
@@ -291,8 +293,6 @@ function alCambiarEstadoStream(e) {
 }
 
 // ---------------------------------------------------------------- Detección y dibujo
-const COLORES = { person: '#4cff7a', car: '#38bdf8', truck: '#f97316', bus: '#facc15', motorcycle: '#e879f9', bicycle: '#a3e635' };
-
 function actualizarContador(porClase) {
   const m = MODOS[estado.modo];
   const total = Object.values(porClase).reduce((a, b) => a + b, 0);
@@ -300,7 +300,7 @@ function actualizarContador(porClase) {
     estado.modo === 'vehiculos'
       ? `<small>${m.clases.map((c) => `${NOMBRES_CLASE[c]}: ${porClase[c] ?? 0}`).join(' · ')}</small>`
       : '';
-  $('contador').innerHTML = `${m.nombre} detectad${estado.modo === 'personas' ? 'as' : 'os'}: ${total}${detalle}`;
+  $('contador').innerHTML = `${t(`contador.${estado.modo}`, { n: total })}${detalle}`;
 }
 
 // Lo que hay que dibujar y analizar: la foto actual o el fotograma del vídeo.
@@ -344,16 +344,17 @@ async function inferir(o) {
     );
     // Descartar si mientras tanto cambió la cámara, el modo o la fuente.
     if (cam !== estado.camara || modo !== estado.modo || fuente !== estado.fuente) return;
-    seguimiento.actualizar(cajas, t);
+    const nuevos = seguimiento.actualizar(cajas, t); // objetos que se acaban de confirmar: los «pasos»
     estado.msMedio = 0.8 * estado.msMedio + 0.2 * ms;
     const ahora = performance.now();
     estado.analisis = [...estado.analisis.filter((x) => ahora - x < 2000), ahora];
     const porClase = Object.fromEntries(m.clases.map((c) => [c, 0]));
     for (const c of cajas) porClase[c.clase]++;
     actualizarContador(porClase);
-    const porSegundo = imagen === video ? ` · ${(estado.analisis.length / 2).toFixed(0)} análisis/s` : '';
-    $('rendimiento').textContent = `${Math.round(estado.msMedio)} ms por análisis${porSegundo}`;
-    if (fuente !== 'demo') registro.anotar(cam, modo, fuente, porClase); // la demo no ensucia el histórico
+    const porSegundo = imagen === video ? t('rendimiento.porSegundo', { n: (estado.analisis.length / 2).toFixed(0) }) : '';
+    $('rendimiento').textContent = t('rendimiento.ms', { ms: Math.round(estado.msMedio) }) + porSegundo;
+    // La demo no ensucia el histórico.
+    if (fuente !== 'demo') registro.anotar(cam, modo, porClase, nuevos, tipoDe(cam) === 'foto');
   } catch (e) {
     console.error('Error en la detección:', e);
   } finally {
@@ -414,14 +415,14 @@ function pintar(o, ahora) {
   ctx.font = `600 ${Math.max(11, lienzo.width / 60)}px system-ui, sans-serif`;
   ctx.textBaseline = 'bottom';
   for (const c of seguimiento.en(ahora)) {
-    const color = COLORES[c.clase] ?? '#fff';
+    const color = COLORES_CLASE[c.clase] ?? '#fff';
     ctx.strokeStyle = color;
     // Objeto que no se ha detectado en el último análisis (tapado un momento): discontinua.
     ctx.setLineDash(c.perdida ? [grosor * 3, grosor * 2] : []);
     ctx.strokeRect(c.x, c.y, c.w, c.h);
     ctx.setLineDash([]);
     if (c.perdida) continue; // sin etiqueta: no hay detección nueva que mostrar
-    const etiqueta = `${NOMBRES_CLASE[c.clase] ?? c.clase} ${Math.round(c.puntuacion * 100)}%`;
+    const etiqueta = `${NOMBRE_SINGULAR[c.clase] ?? c.clase} ${Math.round(c.puntuacion * 100)}%`;
     const ancho = ctx.measureText(etiqueta).width + 8;
     const alto = parseInt(ctx.font.split(' ')[1], 10) + 6;
     const y = c.y > alto ? c.y : c.y + alto;
@@ -508,6 +509,10 @@ favicon.onload = () => (document.querySelector('link[rel="icon"]').href = favico
 favicon.src = `${BASE}favicon.svg`;
 addEventListener('pagehide', () => registro.guardar());
 document.addEventListener('visibilitychange', () => document.hidden && registro.guardar());
-iniciarVistaRegistro($('registro'), $('abrir-registro'));
+iniciarVistaRegistro($('registro'), $('abrir-registro'), () => estado.modo);
+$('cambiar-idioma').addEventListener('click', () => {
+  registro.guardar(); // la recarga no debe perder el minuto en curso
+  cambiarIdioma(idioma === 'es' ? 'en' : 'es');
+});
 cambiarModo(estado.modo);
 requestAnimationFrame(bucle);

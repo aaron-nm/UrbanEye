@@ -1,5 +1,7 @@
 # UrbanEye 👁
 
+**English** | [Español](README.es.md)
+
 **Real-time people and vehicle detection with YOLO11 on live public cameras, running entirely in the browser.**
 
 <!-- Add a screenshot or GIF of the app here: ![UrbanEye](docs/demo.gif) -->
@@ -14,7 +16,30 @@ Pick a camera on the map and UrbanEye analyses its video in real time: it draws 
 - **In-browser inference** with [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/): WebGPU when available, WebAssembly otherwise, inside a Web Worker so the UI never blocks.
 - **Demo button**: plays a recorded clip of pedestrians or traffic (depending on the mode), for when the cameras show little activity. The clip is only downloaded when requested.
 - **Unreachable cameras are handled**: a spinner appears while reconnecting, and if a camera stays down a warning is shown over its last image while the live stream is retried every minute.
-- **IndexedDB log**: per-minute averages and peaks for each camera over 7 days, with a chart, a table and CSV export. The data stays in your browser.
+- **English and Spanish**: the interface follows the device language, and a button in the header switches it manually.
+- **Traffic log**: per-minute counts of passing vehicles or people for each camera, kept for 7 days in IndexedDB, with a per-camera summary, an hourly profile chart and an Excel-ready CSV export. The data stays in your browser. See [What the data tells you](#what-the-data-tells-you).
+
+## What the data tells you
+
+UrbanEye doesn't just draw boxes: it turns each camera into a traffic counter. Every minute it logs three measurements:
+
+- **Passes** (throughput): how many distinct vehicles or people went past. The tracker follows each object across frames and counts it once, so a car waiting at a red light counts once, not on every frame.
+- **Occupancy**: how many were in view at the same time, on average and at peak. This shows how busy the street is.
+- **Observed time**: how long the camera was actually analysed. Counts are normalised to **vehicles per hour**, so cameras and time slots can be compared fairly, even if they were watched for different lengths of time.
+
+From those measurements, the log answers questions like these:
+
+| Question | Where to look |
+|---|---|
+| Which street is busiest? | *Per camera* table, *Passes/h* column |
+| When is rush hour there? | *Peak hour* column and the hourly profile chart, in each camera's **local time** (8 am in Honolulu means 8 am in Honolulu) |
+| What kind of traffic is it? | Breakdown by type: cars, trucks, buses, motorcycles, bicycles |
+| Is it flowing or congested? | High occupancy with few passes means vehicles standing still; both low means an empty street |
+| How does it change from day to day? | *Hourly detail* table, or the CSV |
+
+The CSV export has one row per minute, with local date and time, weekday, UTC time, camera coordinates, observed seconds, and passes and occupancy per vehicle type. It opens directly in Excel in the interface language (comma-separated in English; semicolons and decimal commas in Spanish, as Spanish Excel expects) and is ready for pivot tables, dashboards or loading into a database.
+
+**From portfolio demo to monitoring system.** In this browser-only version, a camera is analysed while someone has it open, so coverage depends on the visitor. The same pipeline running unattended on a server or edge device, with one process per camera, would monitor every camera 24/7 and turn the log into continuous traffic statistics: daily and weekly patterns per street, before-and-after comparisons when a junction changes, or alerts when a road unexpectedly fills up. Because the model only produces counts, no footage needs to be stored.
 
 ## How it works
 
@@ -43,6 +68,7 @@ npm run dev   # http://localhost:5173
 
 - Outside the US, public authorities only publish still images, not video (mostly for privacy reasons), so the European cameras are photos refreshed every minute.
 - Public cameras go down or change without notice.
+- Passes are an estimate: an object that is hidden for a while (for example, behind a bus) and then reappears can be counted twice, and a very fast one can be missed. It is accurate enough to compare streets and hours, but it is not an exact census. Photo cameras (Lyon) only report occupancy, since there is no continuity between one photo and the next.
 - On browsers or devices without WebGPU, inference falls back to WebAssembly. There, the model takes about 1 s per frame: the video stays smooth, but the boxes update more slowly.
 - WebAssembly runs on a single thread, because multi-threading requires cross-origin isolation headers (COOP/COEP) that GitHub Pages cannot set.
 
