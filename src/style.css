@@ -623,6 +623,52 @@ select {
   height: 210px;
   touch-action: pan-y; /* tocar una barra la señala sin bloquear el desplazamiento vertical */
 }
+.lienzo-grafica {
+  position: relative;
+}
+/* Detalle de la barra señalada: al lado de la barra, hacia el centro de la gráfica. */
+.grafica-tooltip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  min-width: 9rem;
+  padding: 0.45rem 0.65rem;
+  background: #fff;
+  color: #1a1d24;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.grafica-tooltip .tt-franja {
+  color: #5b6372;
+  font-size: 0.72rem;
+}
+.grafica-tooltip .tt-total {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.grafica-tooltip .tt-sub {
+  color: #5b6372;
+  font-size: 0.72rem;
+  margin-bottom: 0.3rem;
+}
+.grafica-tooltip .tt-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.grafica-tooltip .tt-fila i {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.35rem;
+  border-radius: 2px;
+}
+.grafica-tooltip .tt-fila b {
+  font-variant-numeric: tabular-nums;
+}
 .leyenda-grafica {
   display: flex;
   flex-wrap: wrap;

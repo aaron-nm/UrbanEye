@@ -23,21 +23,21 @@ Elige una cámara en el mapa y UrbanEye analiza su vídeo en tiempo real: dibuja
 
 UrbanEye no se limita a dibujar cajas: convierte cada cámara en un contador de tráfico. Cada minuto registra tres medidas:
 
-- **Pasos**: cuántos vehículos o personas distintos han pasado. El seguimiento sigue a cada objeto entre fotogramas y lo cuenta una sola vez, así que un coche parado en un semáforo cuenta una vez, no en cada fotograma.
-- **Ocupación**: cuántos había a la vez en la imagen, de media y como máximo. Indica lo cargada que está la calle.
-- **Tiempo observado**: cuánto tiempo se ha analizado realmente la cámara. Los recuentos se normalizan a **vehículos por hora**, para poder comparar cámaras y franjas horarias aunque se hayan observado durante tiempos distintos.
+- **Contados**: cuántos vehículos o personas distintos han pasado. El seguimiento sigue a cada objeto entre fotogramas y lo cuenta una sola vez, así que un coche parado en un semáforo cuenta una vez, no en cada fotograma.
+- **En imagen**: cuántos se veían a la vez, de media y como máximo. Indica lo cargada que está la calle.
+- **Tiempo observado**: cuánto tiempo se ha analizado realmente la cámara. Con lo contado y el tiempo observado, el registro da una **estimación por hora** (412 contados en 6 min ≈ 4120/h), para poder comparar cámaras y franjas horarias aunque se hayan observado durante tiempos distintos.
 
 Con esas medidas, el registro responde a preguntas como estas:
 
 | Pregunta | Dónde mirarlo |
 |---|---|
-| ¿Qué calle tiene más tráfico? | Tabla *Por cámara*, columna *Pasos/h* |
+| ¿Qué calle tiene más tráfico? | Tarjetas *Por cámara*: vehículos contados y estimación por hora |
 | ¿Cuál es la hora punta allí? | Columna *Hora punta* y gráfica del perfil horario, en la **hora local** de cada cámara (las 8:00 en Honolulu son las 8:00 de Honolulu) |
 | ¿Qué tipo de tráfico es? | Desglose por tipo: coches, camiones, autobuses, motos y bicicletas |
-| ¿Circula o está atascado? | Mucha ocupación con pocos pasos indica vehículos parados; poco de ambas, una calle vacía |
+| ¿Circula o está atascado? | Muchos en imagen y pocos contados indica vehículos parados; pocos de ambos, una calle vacía |
 | ¿Cómo cambia de un día a otro? | Tabla *Detalle por hora*, o el CSV |
 
-El CSV tiene una fila por minuto, con la fecha y la hora locales, el día de la semana, la hora UTC, las coordenadas de la cámara, los segundos observados, y los pasos y la ocupación por tipo de vehículo. Se abre directamente en Excel en el idioma de la interfaz (en español, separado por punto y coma y con decimales con coma, como espera el Excel en español; en inglés, separado por comas) y está listo para tablas dinámicas, paneles o para cargarlo en una base de datos.
+El CSV tiene una fila por minuto, con columnas legibles: fecha y hora locales, día de la semana, cámara, segundos observados, vehículos contados (en total y por tipo), vehículos en imagen (media y máximo), y al final el ID de la cámara, la hora UTC y las coordenadas. Se abre directamente en Excel en el idioma de la interfaz (en español, separado por punto y coma y con decimales con coma, como espera el Excel en español; en inglés, separado por comas) y está listo para tablas dinámicas, paneles o para cargarlo en una base de datos.
 
 **De demo de portfolio a sistema de monitorización.** En esta versión, que funciona solo en el navegador, una cámara se analiza mientras alguien la tiene abierta, así que la cobertura depende del visitante. El mismo sistema ejecutándose de forma desatendida en un servidor o en un dispositivo en el borde, con un proceso por cámara, vigilaría todas las cámaras las 24 horas y convertiría el registro en estadísticas de tráfico continuas: patrones diarios y semanales por calle, comparaciones del antes y el después cuando cambia un cruce, o alertas cuando una vía se llena de forma inesperada. Como el modelo solo produce recuentos, no hace falta guardar ninguna grabación.
 
@@ -68,7 +68,7 @@ npm run dev   # http://localhost:5173
 
 - Fuera de EE. UU., las administraciones públicas solo publican imágenes fijas, no vídeo (sobre todo por privacidad), así que las cámaras europeas son fotos que se renuevan cada minuto.
 - Las cámaras públicas se caen o cambian sin previo aviso.
-- Los pasos son una estimación: un objeto que queda tapado un rato (por ejemplo, detrás de un autobús) y reaparece puede contarse dos veces, y uno muy rápido puede no contarse. Es lo bastante preciso para comparar calles y horas, pero no es un censo exacto. Las cámaras de foto (Lyon) solo dan la ocupación, porque no hay continuidad entre una foto y la siguiente.
+- Los recuentos son aproximados: un objeto que queda tapado un rato (por ejemplo, detrás de un autobús) y reaparece puede contarse dos veces, y uno muy rápido puede no contarse. Es lo bastante preciso para comparar calles y horas, pero no es un censo exacto. Las cámaras de foto (Lyon) solo dan cuántos hay en imagen, porque no hay continuidad entre una foto y la siguiente.
 - En navegadores o dispositivos sin WebGPU, la inferencia pasa a WebAssembly. Ahí el modelo tarda alrededor de 1 s por fotograma: el vídeo sigue fluido, pero las cajas se actualizan más despacio.
 - WebAssembly funciona con un solo hilo, porque usar varios hilos exige cabeceras de aislamiento entre orígenes (COOP/COEP) que GitHub Pages no permite configurar.
 

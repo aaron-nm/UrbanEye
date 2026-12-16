@@ -23,21 +23,21 @@ Pick a camera on the map and UrbanEye analyses its video in real time: it draws 
 
 UrbanEye doesn't just draw boxes: it turns each camera into a traffic counter. Every minute it logs three measurements:
 
-- **Passes** (throughput): how many distinct vehicles or people went past. The tracker follows each object across frames and counts it once, so a car waiting at a red light counts once, not on every frame.
-- **Occupancy**: how many were in view at the same time, on average and at peak. This shows how busy the street is.
-- **Observed time**: how long the camera was actually analysed. Counts are normalised to **vehicles per hour**, so cameras and time slots can be compared fairly, even if they were watched for different lengths of time.
+- **Counted** (throughput): how many distinct vehicles or people went past. The tracker follows each object across frames and counts it once, so a car waiting at a red light counts once, not on every frame.
+- **In view**: how many could be seen at the same time, on average and at peak. This shows how busy the street is.
+- **Observed time**: how long the camera was actually analysed. From the count and the observed time, the log shows an **estimate per hour** (412 counted in 6 min ≈ 4120/h), so cameras and time slots can be compared fairly, even if they were watched for different lengths of time.
 
 From those measurements, the log answers questions like these:
 
 | Question | Where to look |
 |---|---|
-| Which street is busiest? | *Per camera* table, *Passes/h* column |
+| Which street is busiest? | *Per camera* cards: vehicles counted and estimate per hour |
 | When is rush hour there? | *Peak hour* column and the hourly profile chart, in each camera's **local time** (8 am in Honolulu means 8 am in Honolulu) |
 | What kind of traffic is it? | Breakdown by type: cars, trucks, buses, motorcycles, bicycles |
-| Is it flowing or congested? | High occupancy with few passes means vehicles standing still; both low means an empty street |
+| Is it flowing or congested? | Many in view with few counted means vehicles standing still; both low means an empty street |
 | How does it change from day to day? | *Hourly detail* table, or the CSV |
 
-The CSV export has one row per minute, with local date and time, weekday, UTC time, camera coordinates, observed seconds, and passes and occupancy per vehicle type. It opens directly in Excel in the interface language (comma-separated in English; semicolons and decimal commas in Spanish, as Spanish Excel expects) and is ready for pivot tables, dashboards or loading into a database.
+The CSV export has one row per minute, with readable column names: local date and time, weekday, camera, seconds observed, vehicles counted (in total and by type), vehicles in view (average and peak), plus camera ID, UTC time and coordinates at the end. It opens directly in Excel in the interface language (comma-separated in English; semicolons and decimal commas in Spanish, as Spanish Excel expects) and is ready for pivot tables, dashboards or loading into a database.
 
 **From portfolio demo to monitoring system.** In this browser-only version, a camera is analysed while someone has it open, so coverage depends on the visitor. The same pipeline running unattended on a server or edge device, with one process per camera, would monitor every camera 24/7 and turn the log into continuous traffic statistics: daily and weekly patterns per street, before-and-after comparisons when a junction changes, or alerts when a road unexpectedly fills up. Because the model only produces counts, no footage needs to be stored.
 
@@ -68,7 +68,7 @@ npm run dev   # http://localhost:5173
 
 - Outside the US, public authorities only publish still images, not video (mostly for privacy reasons), so the European cameras are photos refreshed every minute.
 - Public cameras go down or change without notice.
-- Passes are an estimate: an object that is hidden for a while (for example, behind a bus) and then reappears can be counted twice, and a very fast one can be missed. It is accurate enough to compare streets and hours, but it is not an exact census. Photo cameras (Lyon) only report occupancy, since there is no continuity between one photo and the next.
+- Counts are approximate: an object that is hidden for a while (for example, behind a bus) and then reappears can be counted twice, and a very fast one can be missed. It is accurate enough to compare streets and hours, but it is not an exact census. Photo cameras (Lyon) only report how many are in view, since there is no continuity between one photo and the next.
 - On browsers or devices without WebGPU, inference falls back to WebAssembly. There, the model takes about 1 s per frame: the video stays smooth, but the boxes update more slowly.
 - WebAssembly runs on a single thread, because multi-threading requires cross-origin isolation headers (COOP/COEP) that GitHub Pages cannot set.
 

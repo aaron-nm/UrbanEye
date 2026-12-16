@@ -103,7 +103,8 @@ function perfilHorario(filas) {
         const total = pasosPorHora(h);
         if (total === null) return null;
         const factor = 3600 / h.segundosPasos;
-        return { total, porClase: Object.fromEntries(Object.entries(h.pasos).map(([c, n]) => [c, n * factor])), segundos: h.segundosPasos };
+        // total y porClase: estimación por hora (altura de las barras); contados: lo visto de verdad.
+        return { total, porClase: Object.fromEntries(Object.entries(h.pasos).map(([c, n]) => [c, n * factor])), segundos: h.segundosPasos, contados: h.totalPasos, contadosClase: h.pasos };
       }
       if (h.segundos === 0) return null;
       return { total: ocupacionMedia(h), porClase: Object.fromEntries(Object.entries(h.ocupClase).map(([c, v]) => [c, v / h.peso])), segundos: h.segundos };
@@ -130,6 +131,10 @@ const numero = {
   },
 };
 const fmt = (v) => (v === null || v === undefined ? '—' : numero.format(v));
+// Estimación por hora, redondeada: «≈ 4120/h» (no hay medio coche).
+const aprox = (v) => (v === null || v === undefined ? '—' : t('registro.porHora', { n: numero.format(Math.round(v)) }));
+const unidadDe = (modo) => t(`registro.unidad.${modo}`);
+const mayuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const duracion = (s) => {
   const min = Math.round(s / 60);
   return min < 60 ? t('registro.min', { m: min }) : t('registro.horasMin', { h: Math.floor(min / 60), m: String(min % 60).padStart(2, '0') });
@@ -199,11 +204,10 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
     perfil = perfilHorario(datos);
     pintarCifras(datos);
     pintarCamaras(clases);
-    $('#titulo-grafica').textContent = t(perfil.medida === 'pasos' ? 'registro.graficaPasos' : 'registro.graficaOcupacion');
+    $('#titulo-grafica').textContent = t(perfil.medida === 'pasos' ? 'registro.graficaPasos' : 'registro.graficaOcupacion', { unidad: unidadDe(selModo.value) });
     $('#leyenda-grafica').innerHTML =
       clases.length > 1 ? clases.map((c) => `<span><i style="background:${COLORES_CLASE[c]}"></i>${NOMBRES_CLASE[c]}</span>`).join('') : '';
-    mostrarFranja(null);
-    pintarGrafica(lienzo, perfil, clases, null);
+    senalarHora(null);
     pintarDetalle(datos, clases);
   }
 
@@ -215,8 +219,8 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
     const cifras = g.tienePasos
       ? [
           [t('cifra.tiempo'), duracion(g.segundos)],
-          [t('cifra.pasos'), fmt(g.totalPasos)],
-          [t('cifra.pasosHora'), fmt(pasosPorHora(g))],
+          [t(`cifra.pasos.${selModo.value}`), fmt(g.totalPasos)],
+          [t('cifra.pasosHora'), aprox(pasosPorHora(g))],
           [t('cifra.punta'), punta === null ? '—' : franja(punta)],
         ]
       : [
@@ -234,10 +238,12 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
       .map((c) => {
         const cam = camaraDe(c.camId);
         const tasa = pasosPorHora(c);
+        // Lo contado de verdad en grande; la estimación por hora, en la línea de datos.
         const cifra = c.tienePasos
-          ? `<strong>${fmt(tasa)}</strong> ${t('registro.porHora')}`
+          ? `<strong>${fmt(c.totalPasos)}</strong> ${unidadDe(selModo.value)}`
           : `<strong>${fmt(ocupacionMedia(c))}</strong> ${t('registro.deMedia')}`;
         const datos =
+          (tasa !== null ? `${aprox(tasa)} · ` : '') +
           t('registro.tarjetaDatos', { tiempo: duracion(c.segundos), ocup: fmt(ocupacionMedia(c)), max: c.maximo }) +
           (c.punta ? t('registro.tarjetaPunta', { franja: franja(c.punta.hora) }) : '');
         const activa = selCamara.value === c.camId;
@@ -271,7 +277,7 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
             <span class="fh-camara">${camaraDe(g.camId)?.nombre ?? g.camId}</span>
             <span class="fh-obs" ${et('registro.th.observado')}>${duracion(g.segundos)}</span>
             <span class="fh-pasos" ${et('registro.th.pasos')}>${g.tienePasos ? `<b>${g.totalPasos}</b>` : '—'}${detalle ? ` <small>${detalle}</small>` : ''}</span>
-            <span class="fh-tasa" ${et('registro.th.pasosHora')}>${fmt(pasosPorHora(g))}</span>
+            <span class="fh-tasa" ${et('registro.th.pasosHora')}>${aprox(pasosPorHora(g))}</span>
             <span class="fh-ocup" ${et('registro.th.ocupCorta')}>${fmt(ocupacionMedia(g))}</span>
             <span class="fh-max" ${et('registro.th.maximo')}>${g.maximo}</span>
           </div>`;
@@ -279,16 +285,51 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
         .join('');
   }
 
-  /** Línea encima de la gráfica con la franja señalada, o una pista si no hay ninguna. */
-  function mostrarFranja(hora) {
-    const h = hora === null ? null : perfil?.horas[hora];
-    if (!h) {
-      infoGrafica.textContent = perfil?.horas.some(Boolean) ? t('registro.graficaPista') : '';
+  const tooltip = $('#grafica-tooltip');
+  let senalada = null; // hora con el detalle abierto
+
+  /**
+   * Pinta la gráfica resaltando una hora y abre su detalle junto a la barra: franja, total y
+   * desglose por clase de mayor a menor. Con null (o una hora sin datos) lo cierra.
+   */
+  function senalarHora(hora) {
+    if (!perfil) return;
+    const h = hora === null ? null : perfil.horas[hora];
+    senalada = h ? hora : null;
+    const clases = MODOS[selModo.value].clases;
+    const escala = pintarGrafica(lienzo, perfil, clases, senalada);
+    infoGrafica.textContent = perfil.horas.some(Boolean) ? t('registro.graficaPista') : '';
+    if (!h || !escala) {
+      tooltip.hidden = true;
       return;
     }
-    const unidad = t(perfil.medida === 'pasos' ? 'registro.porHora' : 'registro.deMedia');
-    const detalle = desglose(h.porClase, MODOS[selModo.value].clases);
-    infoGrafica.textContent = `${franja(hora)} · ${fmt(h.total)} ${unidad}${detalle && MODOS[selModo.value].clases.length > 1 ? ` (${detalle})` : ''}`;
+    // Con pasos: lo contado (total y por clase) y, debajo, el tiempo observado y la estimación.
+    // Sin pasos (cámaras de foto): la ocupación media.
+    const conPasos = perfil.medida === 'pasos';
+    const porClase = conPasos ? h.contadosClase : h.porClase;
+    const total = conPasos
+      ? `${fmt(h.contados)} ${unidadDe(selModo.value)}`
+      : `${fmt(h.total)} ${t('registro.deMedia')}`;
+    const sub = conPasos ? `<div class="tt-sub">${t('registro.ttObservado', { tiempo: duracion(h.segundos), estimacion: aprox(h.total) })}</div>` : '';
+    const filasClase =
+      clases.length > 1
+        ? clases
+            .filter((c) => porClase[c] > 0)
+            .sort((a, b) => porClase[b] - porClase[a])
+            .map((c) => `<div class="tt-fila"><span><i style="background:${COLORES_CLASE[c]}"></i>${NOMBRES_CLASE[c]}</span><b>${fmt(porClase[c])}</b></div>`)
+            .join('')
+        : '';
+    tooltip.innerHTML = `<div class="tt-franja">${franja(hora)}</div><div class="tt-total">${total}</div>${sub}${filasClase}`;
+    tooltip.hidden = false;
+
+    // Al lado de la barra, hacia el centro de la gráfica para no salirse, y a la altura de su tope.
+    const ancho = tooltip.offsetWidth;
+    const alto = tooltip.offsetHeight;
+    const centro = escala.centro(hora);
+    const izquierda = centro > escala.ancho / 2 ? centro - 12 - ancho : centro + 12;
+    const arriba = escala.tope(h.total) - alto / 2;
+    tooltip.style.left = `${Math.max(0, Math.min(izquierda, escala.ancho - ancho))}px`;
+    tooltip.style.top = `${Math.max(0, Math.min(arriba, escala.alto - alto))}px`;
   }
 
   function horaEn(evento) {
@@ -297,21 +338,14 @@ export function iniciarVistaRegistro(dialogo, botonAbrir, modoActual) {
     const hora = Math.floor((x / (r.width - MARGEN_GRAFICA.izq - MARGEN_GRAFICA.der)) * 24);
     return hora >= 0 && hora < 24 ? hora : null;
   }
-  const senalar = (e) => {
-    if (!perfil) return;
-    const hora = horaEn(e);
-    mostrarFranja(hora);
-    pintarGrafica(lienzo, perfil, MODOS[selModo.value].clases, hora);
-  };
-  lienzo.addEventListener('pointermove', senalar);
-  lienzo.addEventListener('pointerdown', senalar);
-  lienzo.addEventListener('pointerleave', () => {
-    if (!perfil) return;
-    mostrarFranja(null);
-    pintarGrafica(lienzo, perfil, MODOS[selModo.value].clases, null);
-  });
+  lienzo.addEventListener('pointermove', (e) => senalarHora(horaEn(e)));
+  lienzo.addEventListener('pointerdown', (e) => senalarHora(horaEn(e)));
+  // Con ratón, salir de la gráfica cierra el detalle. Con el dedo, el navegador lanza
+  // pointerleave al levantarlo: el detalle se queda hasta tocar fuera de la gráfica.
+  lienzo.addEventListener('pointerleave', (e) => e.pointerType !== 'touch' && senalarHora(null));
+  dialogo.addEventListener('pointerdown', (e) => e.target !== lienzo && senalada !== null && senalarHora(null));
   // El lienzo se ajusta a su ancho real: se repinta cuando cambia (girar el móvil, redimensionar).
-  new ResizeObserver(() => perfil && dialogo.open && pintarGrafica(lienzo, perfil, MODOS[selModo.value].clases, null)).observe(lienzo);
+  new ResizeObserver(() => dialogo.open && senalarHora(senalada)).observe(lienzo);
 
   // Pulsar una tarjeta filtra por esa cámara; pulsarla otra vez quita el filtro.
   $('#lista-camaras').addEventListener('click', (e) => {
@@ -361,33 +395,36 @@ const sinAcentos = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u03
  * reconozca los acentos. Las fechas van en la hora local de la cámara (y en UTC, para
  * cruzar cámaras de distintas zonas).
  */
+const ORDEN_CSV = ['car', 'truck', 'bus', 'motorcycle', 'bicycle', 'person'];
+
 function aCSV(filas, modo) {
   const separador = idioma === 'es' ? ';' : ',';
   const decimal = idioma === 'es' ? ',' : '.';
-  const clases = MODOS[modo].clases;
-  // Nombre de la clase en las columnas: en minúsculas y sin acentos ni espacios.
-  const nombre = (c) => sinAcentos(NOMBRES_CLASE[c]);
-  const porClase = clases.length > 1;
+  // Tipos en orden de frecuencia habitual (coches primero); solo si el modo tiene varios.
+  const clases = MODOS[modo].clases.length > 1 ? ORDEN_CSV.filter((c) => MODOS[modo].clases.includes(c)) : [];
   const cabecera = [
-    t('csv.fecha_local'), t('csv.hora_local'), t('csv.dia_semana'), t('csv.fecha_utc'),
-    t('csv.camara_id'), t('csv.camara'), t('csv.ciudad'), t('csv.latitud'), t('csv.longitud'), t('csv.modo'),
-    t('csv.segundos'), t('csv.pasos_total'), ...(porClase ? clases.map((c) => t('csv.pasos', { clase: nombre(c) })) : []),
-    t('csv.ocupacion_media'), ...(porClase ? clases.map((c) => t('csv.ocupacion', { clase: nombre(c) })) : []), t('csv.maximo'),
+    t('csv.fecha_local'), t('csv.hora_local'), t('csv.dia_semana'), t('csv.camara'), t('csv.ciudad'), t('csv.segundos'),
+    t(`cifra.pasos.${modo}`), ...clases.map((c) => NOMBRES_CLASE[c]),
+    t('csv.ocupacion_media', { Unidad: mayuscula(unidadDe(modo)) }), t('csv.maximo', { Unidad: mayuscula(unidadDe(modo)) }),
+    t('csv.camara_id'), t('csv.fecha_utc'), t('csv.latitud'), t('csv.longitud'),
   ];
   const celda = (v) => {
     if (v === null || v === undefined) return '';
     const s = typeof v === 'number' ? String(v).replace('.', decimal) : String(v);
     return s.includes(separador) || /["\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
+  // Los que hay en imagen de media: un decimal basta (y evita restos como 2,6999999999999997).
+  const unDecimal = (v) => Math.round(v * 10) / 10;
   const lineas = filas.map((f) => {
     const cam = camaraDe(f.camId);
     const local = horaLocal(f.minuto, cam?.zonaHoraria);
+    // Las cámaras de foto no cuentan (pasos null): esas celdas quedan vacías.
     const total = f.pasos ? Object.values(f.pasos).reduce((a, b) => a + b, 0) : null;
     return [
-      local.fecha, local.hhmm, local.dia, new Date(f.minuto).toISOString().slice(0, 16).replace('T', ' '),
-      f.camId, cam?.nombre ?? '', cam?.ciudad ?? '', cam?.coords[0], cam?.coords[1], MODOS[f.modo].nombre,
-      f.segundos, total, ...(porClase ? clases.map((c) => (f.pasos ? (f.pasos[c] ?? 0) : null)) : []),
-      f.media, ...(porClase ? clases.map((c) => f.ocupacion[c] ?? 0) : []), f.maximo,
+      local.fecha, local.hhmm, local.dia, cam?.nombre ?? '', cam?.ciudad ?? '', Math.round(f.segundos),
+      total, ...clases.map((c) => (f.pasos ? (f.pasos[c] ?? 0) : null)),
+      unDecimal(f.media), f.maximo,
+      f.camId, new Date(f.minuto).toISOString().slice(0, 16).replace('T', ' '), cam?.coords[0], cam?.coords[1],
     ]
       .map(celda)
       .join(separador);
@@ -426,20 +463,20 @@ function pintarGrafica(lienzo, perfil, clases, senalada) {
     return;
   }
 
-  const maxY = Math.max(1, ...perfil.horas.filter(Boolean).map((h) => h.total));
+  const { paso: pasoY, tope: maxY } = escalaEje(Math.max(...perfil.horas.filter(Boolean).map((h) => h.total)));
   const ancho = (W - m.izq - m.der) / 24;
   const y = (v) => H - m.inf - (v / maxY) * (H - m.sup - m.inf);
 
   ctx.strokeStyle = '#2a2f3a';
   ctx.lineWidth = 1;
   ctx.textAlign = 'right';
-  for (let i = 0; i <= 4; i++) {
-    const v = (maxY * i) / 4;
+  for (let i = 0; i * pasoY <= maxY + pasoY / 1000; i++) {
+    const v = i * pasoY;
     ctx.beginPath();
     ctx.moveTo(m.izq, Math.round(y(v)) + 0.5);
     ctx.lineTo(W - m.der, Math.round(y(v)) + 0.5);
     ctx.stroke();
-    ctx.fillText(numero.format(Math.round(v)), m.izq - 6, y(v) + 4);
+    ctx.fillText(numero.format(v), m.izq - 6, y(v) + 4);
   }
   ctx.textAlign = 'center';
   const paso = W < 420 ? 6 : 3; // en pantallas estrechas, menos etiquetas para que no se pisen
@@ -461,4 +498,19 @@ function pintarGrafica(lienzo, perfil, clases, senalada) {
     }
   });
   ctx.globalAlpha = 1;
+  // Para colocar el detalle junto a la barra: centro de la hora y altura de su tope, en px CSS.
+  return { centro: (hora) => m.izq + ancho * hora + ancho / 2, tope: (v) => y(v), ancho: W, alto: H };
+}
+
+/**
+ * Eje Y con valores redondos (0, 500, 1000…): un paso de 1, 2 o 5 × 10ⁿ que dé unas 4-5
+ * divisiones, y el tope en el primer múltiplo del paso que cubre el máximo.
+ */
+function escalaEje(maximo) {
+  const bruto = Math.max(maximo, 1e-6) / 5;
+  const potencia = 10 ** Math.floor(Math.log10(bruto));
+  const paso = [1, 2, 5, 10].map((f) => f * potencia).find((p) => p >= bruto);
+  // Pasos por debajo de 0,1 no se leen con un decimal: el mínimo es 0,1.
+  const pasoFinal = Math.max(paso, 0.1);
+  return { paso: pasoFinal, tope: Math.max(pasoFinal, Math.ceil(maximo / pasoFinal - 1e-9) * pasoFinal) };
 }
