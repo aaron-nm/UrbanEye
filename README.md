@@ -1,45 +1,71 @@
-# UrbanEye 👁
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/logo.svg">
+  <img src="docs/logo-icono.svg" alt="UrbanEye logo" width="130">
+</picture>
+
+# UrbanEye
+
+**Turn public traffic cameras into live, private traffic counters, right in your browser.**
+
+[![Live demo](https://img.shields.io/badge/▶_Live_demo-aaron--nm.github.io%2FUrbanEye-3fb950?style=for-the-badge)](https://aaron-nm.github.io/UrbanEye/)
+
+![YOLO11](https://img.shields.io/badge/YOLO11-ONNX_Runtime_Web-0f1115?style=flat-square) ![WebGPU](https://img.shields.io/badge/WebGPU-WASM_fallback-0f1115?style=flat-square) ![No backend](https://img.shields.io/badge/backend-none-0f1115?style=flat-square) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-0f1115?style=flat-square)](LICENSE)
 
 **English** | [Español](README.es.md)
 
-**Real-time people and vehicle detection with YOLO11 on live public cameras, running entirely in the browser.**
+</div>
 
-<!-- Add a screenshot or GIF of the app here: ![UrbanEye](docs/demo.gif) -->
+![UrbanEye: map of public cameras and a Lyon camera analysed live](docs/app-en.jpg)
 
-Pick a camera on the map and UrbanEye analyses its video in real time: it draws the detections, counts people or vehicles (cars, buses, trucks, motorcycles and bicycles) and keeps a history log. There is no backend: the model is downloaded once and inference runs on your device, so no image ever leaves your browser.
+## Why UrbanEye
 
-## Features
+Knowing how many vehicles or people use a street usually means installing sensors in the road, paying for manual counts or sending video to a server to be processed. Meanwhile, thousands of public traffic cameras are already filming those streets.
 
-- **Leaflet map** with official traffic cameras in Delaware, Honolulu, California and Lyon (France), placed at the coordinates published by each agency. Most are 1080p. The marker icon shows the camera type: live video (US) or a photo refreshed every minute (Lyon, which covers the European morning, when it is night in the US).
-- **Cameras chosen per mode**: people mode uses walkable streets (town centres, a university campus, Waikiki and Chinatown), while vehicle mode adds avenues and freeways.
-- **Two modes**, people and vehicles (with a count per vehicle type), sharing one model: the official Ultralytics `yolo11s` (COCO) with FP16 weights, 18 MB. In the demo clips it found far more small, distant motorcycles than `yolov8n`, `yolo11n` or `yolov8s`, at half the size of `yolov8s`. Motorcycles and bicycles use a lower confidence threshold because they usually appear small.
-- **In-browser inference** with [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/): WebGPU when available, WebAssembly otherwise, inside a Web Worker so the UI never blocks.
-- **Demo button**: plays a recorded clip of pedestrians or traffic (depending on the mode), for when the cameras show little activity. The clip is only downloaded when requested.
-- **Unreachable cameras are handled**: a spinner appears while reconnecting, and if a camera stays down a warning is shown over its last image while the live stream is retried every minute.
-- **English and Spanish**: the interface follows the device language, and a button in the header switches it manually.
-- **Traffic log**: per-minute counts of passing vehicles or people for each camera, kept for 7 days in IndexedDB, with a per-camera summary, an hourly profile chart and an Excel-ready CSV export. The data stays in your browser. See [What the data tells you](#what-the-data-tells-you).
+UrbanEye puts them to work. Pick a camera on the map and a YOLO11 model detects and tracks every vehicle or pedestrian in real time, counts each one once and keeps a per-minute log you can explore or export. Everything runs on your own device: there is no server, nothing to install and no image ever leaves the browser.
+
+## Highlights
+
+- **Live detection on real cameras.** 28 official cameras in Delaware, Honolulu, California and Lyon, with people and vehicle modes and a count per type: cars, trucks, buses, motorcycles and bicycles.
+- **A traffic counter, not just boxes.** A tracker follows each object across frames, so a car waiting at a red light is counted once, not on every frame. The log turns that into counts, an estimate per hour and the peak hour of each camera.
+- **Private by design.** Inference runs in a Web Worker on your device, with WebGPU when available and WebAssembly otherwise. Only counts are stored, and only in your browser.
+- **Zero infrastructure.** A static site on GitHub Pages. The 18 MB model is downloaded once and cached.
+- **Works on a phone.** The layout adapts to small screens, and detection runs on the phone itself.
+- **English and Spanish.** The interface follows the device language and switches instantly, without reloading or interrupting the camera.
+
+![Recorded demo clip: 20 vehicles detected and classified by type](docs/demo-en.jpg)
 
 ## What the data tells you
 
-UrbanEye doesn't just draw boxes: it turns each camera into a traffic counter. Every minute it logs three measurements:
+Every minute, for each camera, UrbanEye logs:
 
-- **Counted** (throughput): how many distinct vehicles or people went past. The tracker follows each object across frames and counts it once, so a car waiting at a red light counts once, not on every frame.
-- **In view**: how many could be seen at the same time, on average and at peak. This shows how busy the street is.
-- **Observed time**: how long the camera was actually analysed. From the count and the observed time, the log shows an **estimate per hour** (412 counted in 6 min ≈ 4120/h), so cameras and time slots can be compared fairly, even if they were watched for different lengths of time.
+- **Counted**: how many distinct vehicles or people went past.
+- **In view**: how many could be seen at the same time, on average and at peak.
+- **Observed time**: how long the camera was actually analysed. Combined with the count, it gives an **estimate per hour** (412 counted in 6 min ≈ 4120/h), so streets and hours watched for different lengths of time can be compared fairly.
 
-From those measurements, the log answers questions like these:
+That is enough to answer practical questions:
 
 | Question | Where to look |
 |---|---|
 | Which street is busiest? | *Per camera* cards: vehicles counted and estimate per hour |
-| When is rush hour there? | *Peak hour* column and the hourly profile chart, in each camera's **local time** (8 am in Honolulu means 8 am in Honolulu) |
-| What kind of traffic is it? | Breakdown by type: cars, trucks, buses, motorcycles, bicycles |
-| Is it flowing or congested? | Many in view with few counted means vehicles standing still; both low means an empty street |
+| When is rush hour there? | Peak hour and the hourly chart, in each camera's **local time** (8 am in Honolulu means 8 am in Honolulu) |
+| What kind of traffic is it? | Breakdown by type, also in the tooltip of each bar of the chart |
+| Is it flowing or congested? | Many in view with few counted means vehicles standing still; few of both, an empty street |
 | How does it change from day to day? | *Hourly detail* table, or the CSV |
 
-The CSV export has one row per minute, with readable column names: local date and time, weekday, camera, seconds observed, vehicles counted (in total and by type), vehicles in view (average and peak), plus camera ID, UTC time and coordinates at the end. It opens directly in Excel in the interface language (comma-separated in English; semicolons and decimal commas in Spanish, as Spanish Excel expects) and is ready for pivot tables, dashboards or loading into a database.
+The **CSV export** has one row per minute with readable columns (date, local time, weekday, camera, seconds observed, vehicles counted in total and by type, vehicles in view) and the camera ID, UTC time and coordinates at the end. It opens directly in Excel in the interface language and is ready for pivot tables, dashboards or a database.
 
-**From portfolio demo to monitoring system.** In this browser-only version, a camera is analysed while someone has it open, so coverage depends on the visitor. The same pipeline running unattended on a server or edge device, with one process per camera, would monitor every camera 24/7 and turn the log into continuous traffic statistics: daily and weekly patterns per street, before-and-after comparisons when a junction changes, or alerts when a road unexpectedly fills up. Because the model only produces counts, no footage needs to be stored.
+## Where it can go
+
+The browser version analyses a camera while someone has it open. The same pipeline running unattended on a server or an edge device, with one process per camera, becomes a continuous monitoring system:
+
+- **Mobility studies**: daily and weekly traffic patterns for each street, by vehicle type.
+- **Before-and-after comparisons**: measure the effect of a new junction, a cycle lane or roadworks.
+- **Footfall**: pedestrian counts in shopping streets, campuses or events.
+- **Alerts**: notice when a road fills up unexpectedly.
+
+Because the model only produces counts, no footage needs to be stored, which keeps the system simple and respectful of privacy.
 
 ## How it works
 
@@ -48,33 +74,45 @@ HLS camera (HTTPS + CORS) ─► hls.js ─► <video> ─► createImageBitmap
                                                        │
                     Web Worker: 640×640 letterbox ─► YOLO11 (ONNX Runtime Web)
                                                        │
-                           decode [1,84,8400] + NMS ─► boxes
+                           decode [1,84,8400] + NMS ─► boxes ─► tracker
                                                        │
-                <canvas> with detections · counter · map colour · IndexedDB
+                <canvas> with detections · counter · map colour · IndexedDB log
 ```
 
-A browser can only read the frames of a camera hosted on another domain if it is served over **HTTPS** and sends an **`Access-Control-Allow-Origin`** header. Most public IP cameras meet neither requirement, so UrbanEye's cameras were chosen among those that do. `npm run check-cameras` verifies that they are still live and still meet both.
+- **Model**: the official Ultralytics `yolo11s` (COCO) with FP16 weights, 18 MB. In the demo clips it found far more small, distant motorcycles than `yolov8n`, `yolo11n` or `yolov8s`, at half the size of `yolov8s`. Motorcycles and bicycles use a lower confidence threshold because they usually appear small.
+- **Faithful pre- and post-processing**: letterbox, output decoding and NMS reproduce the Ultralytics pipeline. On the same image they return the same boxes, classes and scores as `ultralytics` in Python.
+- **Camera selection**: a browser can only read the frames of a camera hosted on another domain if it is served over **HTTPS** and sends an **`Access-Control-Allow-Origin`** header. Most public cameras meet neither requirement, so UrbanEye's were chosen among those that do. `npm run check-cameras` verifies that they are still live and compliant.
+- **Resilience**: a spinner appears while a camera reconnects, and if it stays down a warning is shown over its last image while the live stream is retried every minute.
 
-Pre- and post-processing (letterbox, output decoding and NMS) reproduce Ultralytics' pipeline. On the same image, they return the same boxes, classes and scores as `ultralytics` in Python.
+| Part | Technology |
+|---|---|
+| Build | Vite, plain JavaScript (no framework) |
+| Inference | ONNX Runtime Web (WebGPU, WebAssembly) in a Web Worker |
+| Video | hls.js |
+| Map | Leaflet + OpenStreetMap |
+| Log | IndexedDB, 7-day retention |
+
+<p align="center"><img src="docs/movil-en.jpg" alt="UrbanEye on a phone" width="300"></p>
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev   # http://localhost:5173
+npm run dev            # http://localhost:5173
+npm run build          # static site in dist/
+npm run check-cameras  # check that every camera is live and sends CORS headers
 ```
 
 ## Limitations
 
-- Outside the US, public authorities only publish still images, not video (mostly for privacy reasons), so the European cameras are photos refreshed every minute.
+- Outside the US, public authorities only publish still images, not video (mostly for privacy reasons), so the Lyon cameras are photos refreshed every minute. They report how many are in view, but cannot count passes.
 - Public cameras go down or change without notice.
-- Counts are approximate: an object that is hidden for a while (for example, behind a bus) and then reappears can be counted twice, and a very fast one can be missed. It is accurate enough to compare streets and hours, but it is not an exact census. Photo cameras (Lyon) only report how many are in view, since there is no continuity between one photo and the next.
-- On browsers or devices without WebGPU, inference falls back to WebAssembly. There, the model takes about 1 s per frame: the video stays smooth, but the boxes update more slowly.
-- WebAssembly runs on a single thread, because multi-threading requires cross-origin isolation headers (COOP/COEP) that GitHub Pages cannot set.
+- Counts are approximate: an object hidden for a while (behind a bus, for example) can be counted twice, and a very fast one can be missed. Accurate enough to compare streets and hours, but not an exact census.
+- Without WebGPU, inference falls back to single-threaded WebAssembly (GitHub Pages cannot set the COOP/COEP headers that multi-threading needs). The model then takes about 1 s per frame: the video stays smooth, but the boxes update more slowly, and people who cross the view in a second or two may not be counted.
 
 ## Project history
 
-UrbanEye started as part of an older, larger project of mine: a Docker setup with two Django task apps (PostgreSQL and MongoDB), a Flask chat with Socket.IO and two Flask + YOLOv8 detectors that processed the cameras on the server. I have since rebuilt the detection part as a standalone web app that runs entirely in the browser. The original version is preserved in the [`original-docker`](../../tree/original-docker) tag.
+UrbanEye started as part of an older, larger project of mine: a Docker setup with two Django task apps (PostgreSQL and MongoDB), a Flask chat with Socket.IO and two Flask + YOLOv8 detectors that processed the cameras on the server. I rebuilt the detection part as a standalone web app that runs entirely in the browser. The original version is preserved in the [`original-docker`](../../tree/original-docker) tag.
 
 ## License
 
