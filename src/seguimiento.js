@@ -22,6 +22,14 @@
 // Los tiempos son los del vídeo (currentTime en ms): si la imagen se congela,
 // las cajas también; si el vídeo vuelve atrás (bucle de la demo), se empieza de
 // cero. En las fotos (t = null) no hay movimiento ni memoria.
+//
+// Recuento («contados»): una pista se cuenta una vez, cuando se ha visto en
+// CONFIRMAR análisis. Tras un corte (reiniciar() al volver de «reconectando», o
+// un salto en el tiempo del vídeo) no se sabe qué se había contado ya, así que lo
+// que se ve en el primer análisis es la línea base y no se cuenta: si no, cada
+// corte volvería a contar todo lo que hay en imagen. El tiempo de olvido se adapta
+// al ritmo real de análisis, para que en equipos lentos (WebAssembly, más de 1 s
+// por análisis) las pistas duren lo suficiente para confirmarse.
 
 // Clases que pueden confundirse entre sí y seguir siendo la misma pista.
 const GRUPO = { car: 'vehiculo', truck: 'vehiculo', bus: 'vehiculo', motorcycle: 'dos-ruedas', bicycle: 'dos-ruedas', person: 'persona' };
@@ -31,10 +39,15 @@ const SUAVIZADO_CAJA = 0.6; // peso mínimo de la caja medida frente a la predic
 const OLVIDO_VOTOS = 0.7; // cuánto conservan los votos de clase anteriores en cada análisis
 const PENALIZACION_CLASE = 0.8; // una pareja con distinta clase (mismo grupo) puntúa algo menos
 const DISTANCIA_MAX = 1.0; // distancia máxima entre centros, en tamaños de caja
+// Sin velocidad conocida (pista vista una vez) no se puede predecir: se permite más distancia
+// cuanto más tiempo pasa, a razón de DISTANCIA_MAX cada TIEMPO_DISTANCIA_MS.
+const TIEMPO_DISTANCIA_MS = 600;
 const PROPORCION_AREA_MAX = 2.5; // cambio máximo de área entre predicción y medida
 const PUNTUACION_MIN = 0.05; // por debajo, no se considera la misma pista
 const MOSTRAR_PERDIDA_MS = 700; // tiempo que se sigue dibujando una pista sin detectar
-const OLVIDAR_MS = 1200; // tiempo tras el que se olvida
+const OLVIDAR_MS = 1200; // tiempo mínimo tras el que se olvida (con análisis rápidos)
+const OLVIDAR_INTERVALOS = 2.5; // con análisis lentos, se olvida tras estos intervalos sin verla
+const SALTO_INTERVALOS = 4; // un hueco de más intervalos que esto (o de OLVIDAR_MS) es un corte
 const EXTRAPOLACION_MAX = 1.5; // intervalos máximos de extrapolación de una pista visible
 const SOLAPE_DUPLICADO = 0.6; // dos cajas del mismo grupo que se solapan tanto son el mismo objeto
 const CONFIRMAR = 2; // análisis en que hay que ver una pista para contarla como un objeto que pasa
@@ -88,6 +101,13 @@ export class Seguimiento {
     this.pistas = [];
     this.t = null; // tiempo del último análisis
     this.intervalo = 300; // ms de vídeo entre los dos últimos análisis
+    this.cadencia = null; // media de los intervalos entre análisis (sin contar los cortes)
+    this.lineaBase = true; // el próximo análisis no cuenta lo que vea: no se sabe qué se contó antes
+  }
+
+  /** Tiempo sin ver una pista tras el que se olvida: más largo si los análisis van despacio. */
+  _olvido() {
+    return Math.max(OLVIDAR_MS, (this.cadencia ?? 0) * OLVIDAR_INTERVALOS);
   }
 
   /** Caja de la pista desplazada hasta el instante t, sin pasar del horizonte dado. */
@@ -104,19 +124,24 @@ export class Seguimiento {
    */
   actualizar(detecciones, t) {
     const nuevos = [];
-    if (t === null || this.t === null || t < this.t) {
-      // Sin tiempo (fotos), primer análisis o vídeo hacia atrás (bucle): sin continuidad.
+    const hueco = t !== null && this.t !== null ? t - this.t : null;
+    const salto = hueco !== null && hueco > Math.max(this._olvido(), (this.cadencia ?? Infinity) * SALTO_INTERVALOS);
+    if (t === null || this.t === null || hueco < 0 || salto) {
+      // Sin tiempo (fotos), primer análisis, vídeo hacia atrás (bucle) o salto hacia
+      // delante (el directo se cortó y volvió más adelante): sin continuidad.
       this.pistas = [];
-    } else if (t > this.t) {
-      this.intervalo = t - this.t;
+      this.lineaBase = true;
+    } else if (hueco > 0) {
+      this.intervalo = hueco;
+      this.cadencia = this.cadencia === null ? hueco : 0.8 * this.cadencia + 0.2 * hueco;
       // Se olvidan las pistas que llevan demasiado tiempo sin verse.
-      this.pistas = this.pistas.filter((p) => t - p.tVisto <= OLVIDAR_MS);
+      this.pistas = this.pistas.filter((p) => t - p.tVisto <= this._olvido());
     }
 
     // Todas las parejas posibles, con su puntuación.
     const parejas = [];
     this.pistas.forEach((p, ip) => {
-      const pred = this._predecir(p, t, OLVIDAR_MS);
+      const pred = this._predecir(p, t, this._olvido());
       const [px, py] = centro(pred);
       const tamano = Math.max(pred.w, pred.h, 1);
       detecciones.forEach((d, id) => {
@@ -124,8 +149,9 @@ export class Seguimiento {
         const [dx, dy] = centro(d);
         const distancia = Math.hypot(dx - px, dy - py) / tamano;
         const proporcion = (d.w * d.h) / (pred.w * pred.h || 1);
-        if (distancia > DISTANCIA_MAX || proporcion > PROPORCION_AREA_MAX || proporcion < 1 / PROPORCION_AREA_MAX) return;
-        let puntos = Math.max(iou(d, pred), 0.3 * (1 - distancia));
+        const maxima = p.vista === 1 ? DISTANCIA_MAX * Math.max(1, (t - p.tVisto) / TIEMPO_DISTANCIA_MS) : DISTANCIA_MAX;
+        if (distancia > maxima || proporcion > PROPORCION_AREA_MAX || proporcion < 1 / PROPORCION_AREA_MAX) return;
+        let puntos = Math.max(iou(d, pred), 0.3 * (1 - distancia / maxima));
         if (d.clase !== p.clase) puntos *= PENALIZACION_CLASE;
         if (puntos >= PUNTUACION_MIN) parejas.push({ puntos, ip, id, distancia });
       });
@@ -146,7 +172,10 @@ export class Seguimiento {
       }
     }
 
-    // Las detecciones sin pareja empiezan una pista nueva.
+    // Las detecciones sin pareja empiezan una pista nueva. En la línea base (tras un
+    // corte) nacen ya contadas: estaban en imagen y quizá se contaron antes del corte.
+    const lineaBase = this.lineaBase && t !== null;
+    this.lineaBase = false;
     detecciones.forEach((d, id) => {
       if (deteccionUsada.has(id)) return;
       const [cx, cy] = centro(d);
@@ -159,6 +188,7 @@ export class Seguimiento {
         votos: votosDe(d),
         puntuacion: d.puntuacion,
         vista: 1,
+        contada: lineaBase,
       });
     });
 
@@ -167,7 +197,7 @@ export class Seguimiento {
   }
 
   _actualizarPista(p, d, t, distancia) {
-    const pred = this._predecir(p, t, OLVIDAR_MS);
+    const pred = this._predecir(p, t, this._olvido());
     const [cx, cy] = centro(d);
     const dtMedida = t - p.tVisto;
 
